@@ -17,7 +17,7 @@
     <section id="intro" class="entry">
       <div class="entry-copy">
         <h1 id="intro-title" tabindex="-1">Diagnostic<br>de géométrie</h1>
-        <p>Observe les figures, réponds à 15 questions, puis indique où tu en es.</p>
+        <p>Observe les figures, réponds à 22 questions, puis indique où tu en es.</p>
         <form id="start-form">
           <label for="student-number">Ton numéro d’élève</label>
           <div class="start-fields">
@@ -44,14 +44,15 @@
     <section id="quiz" class="quiz" hidden>
       <aside class="quiz-nav">
         <div class="quiz-meta"><strong id="quiz-progress"></strong><span id="quiz-code"></span></div>
-        <progress id="question-progress" max="15" value="0" aria-label="Questions répondues"></progress>
+        <progress id="question-progress" max="22" value="0" aria-label="Questions vérifiées"></progress>
         <nav id="questions" class="steps" aria-label="Questions du diagnostic"></nav>
       </aside>
       <form id="question" class="card question-card">
         <div id="exercise"></div>
         <div class="actions quiz-actions">
           <button type="button" class="secondary" id="previous">Précédent</button>
-          <button type="submit" class="primary" id="next">Question suivante</button>
+          <button type="button" class="text-button" id="skip-question">Passer cette question</button>
+          <button type="submit" class="primary" id="next">Vérifier ma réponse</button>
           <button type="button" class="text-button" id="go-self">Passer à l’autoévaluation</button>
         </div>
       </form>

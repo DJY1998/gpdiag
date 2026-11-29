@@ -11,6 +11,8 @@ const selfLabels = { alone: 'Je sais le faire', uncertain: 'J’hésite', help: 
 const paperLabels = { R: 'R · Réussite autonome', A: 'A · Point à reprendre', '?': '? · Acquisition à confirmer' };
 const resultLabels = { correct: 'Réponse correcte', wrong: 'À reprendre', format: 'Saisie à vérifier', blank: 'Sans réponse' };
 const answers = questions.map(() => '');
+const submitted = new Set();
+const checkOrder = [];
 const self = {};
 const paper = {};
 let current = 0;
@@ -31,73 +33,123 @@ function normalizeCode(value) {
 
 function assess(question, response) {
   if (!response) return 'blank';
-  return response === question.answer ? 'correct' : 'wrong';
+  return (question.accepted || [question.answer]).includes(response) ? 'correct' : 'wrong';
 }
 
-function arcCodes(question) {
-  return [...question.figure.matchAll(/data-arc="([A-Z]{2})"/g)].map(match => match[1]);
+function regionCodes(question) {
+  return [...question.figure.matchAll(/data-(?:arc|region)="([^"]+)"/g)].map(match => match[1]);
 }
+
+function targetValue(element) {
+  return element.dataset.arc || element.dataset.region;
+}
+
+function readyToCheck(question, answer) {
+  if (!answer) return false;
+  return question.type !== 'pair' || answer.split(',').length === 2;
+}
+
 
 function validAnswer(question, answer) {
   if (answer === '') return true;
   if (typeof answer !== 'string') return false;
   if (question.options) return /^(0|[1-9]\d*)$/.test(answer) && Number(answer) < question.options.length;
   const parts = answer.split(',');
-  const available = arcCodes(question);
+  const available = regionCodes(question);
+  if (!readyToCheck(question, answer) || (question.type === 'angle' && parts.length !== 1)) return false;
   return parts.join(',') === [...new Set(parts)].sort().join(',') && parts.every(part => available.includes(part));
 }
 
 function updateQuizSelection() {
-  const selected = new Set(answers[current].split(','));
-  for (const arc of byId('exercise').querySelectorAll('[data-arc]')) {
-    arc.setAttribute('aria-pressed', selected.has(arc.dataset.arc));
+  const selected = new Set(answers[current] ? answers[current].split(',') : []);
+  for (const target of byId('exercise').querySelectorAll('[data-arc], [data-region]')) {
+    target.setAttribute('aria-pressed', selected.has(targetValue(target)));
   }
-  const status = byId('arc-status');
+  const status = byId('selection-status');
   if (status) {
-    const count = answers[current] ? selected.size : 0;
-    status.textContent = count ? count + (count === 1 ? ' portion sélectionnée' : ' portions sélectionnées') : 'Aucune portion sélectionnée';
-    byId('clear-arcs').disabled = !count;
+    const arc = questions[current].type === 'arc';
+    const wording = selected.size === 1 ? (arc ? ' portion sélectionnée' : ' angle sélectionné') :
+      (arc ? ' portions sélectionnées' : ' angles sélectionnés');
+    status.textContent = selected.size ? selected.size + wording : (arc ? 'Aucune portion sélectionnée' : 'Aucun angle sélectionné');
+    byId('clear-regions').disabled = !selected.size;
   }
-  const currentButton = byId('questions').querySelector('[aria-current]');
-  const answered = Boolean(answers[current]);
-  currentButton.classList.toggle('answered', answered);
-  currentButton.setAttribute('aria-label', 'Question ' + (current + 1) + (answered ? ', répondue' : ''));
-  byId('question-progress').value = answers.filter(Boolean).length;
+  const question = questions[current];
+  const locked = submitted.has(question.id);
+  byId('next').disabled = !locked && !readyToCheck(question, answers[current]);
 }
 
-function toggleArc(arc) {
+function toggleRegion(target) {
+  const question = questions[current];
+  if (submitted.has(question.id)) return;
   const selected = new Set(answers[current] ? answers[current].split(',') : []);
-  const value = arc.dataset.arc;
+  const value = targetValue(target);
   if (selected.has(value)) selected.delete(value);
-  else selected.add(value);
+  else if (question.type === 'angle') {
+    selected.clear();
+    selected.add(value);
+  } else {
+    if (question.type === 'pair' && selected.size === 2) return;
+    selected.add(value);
+  }
   answers[current] = [...selected].sort().join(',');
   updateQuizSelection();
 }
 
-function renderQuiz(index) {
+function paintCheckedAnswer(question, answer) {
+  const selected = answer.split(',');
+  const correct = assess(question, answer) === 'correct';
+  const expected = (correct ? answer : question.answer).split(',');
+  for (const target of byId('exercise').querySelectorAll('[data-arc], [data-region]')) {
+    const value = targetValue(target);
+    target.setAttribute('tabindex', '-1');
+    target.setAttribute('aria-disabled', 'true');
+    target.dataset.feedback = expected.includes(value) ? 'correct' : selected.includes(value) ? 'wrong' : '';
+  }
+  for (const option of byId('exercise').querySelectorAll('input[name="answer"]')) {
+    option.disabled = true;
+    if (expected.includes(option.value)) option.closest('label').dataset.feedback = 'correct';
+    else if (option.checked) option.closest('label').dataset.feedback = 'wrong';
+  }
+  const note = diagnosticNote({ question, answer, status: correct ? 'correct' : 'wrong' });
+  const solution = correct ? '' : '<p><b>' + (question.type === 'pair' ? 'Une paire possible' : 'Réponse attendue') +
+    '</b> ' + escapeText(selectedAnswer({ question, answer: question.answer })) + '</p>';
+  byId('exercise').insertAdjacentHTML('beforeend', '<div id="answer-feedback" class="answer-feedback" tabindex="-1" data-feedback="' +
+    (correct ? 'correct' : 'wrong') + '"><strong>' + (correct ? 'Réponse correcte' : 'Réponse à reprendre') + '</strong>' +
+    (note ? '<p>' + escapeText(note) + '</p>' : '') + solution + '<p>' + question.explanation + '</p></div>');
+}
+
+function renderQuiz(index, focusFeedback = false) {
   current = index;
   const question = questions[index];
   byId('quiz-progress').textContent = 'Question ' + (index + 1) + ' sur ' + questions.length;
   byId('quiz-code').textContent = 'Élève ' + studentNumber;
   byId('question-progress').max = questions.length;
-  byId('question-progress').value = answers.filter(Boolean).length;
-  byId('questions').innerHTML = questions.map((_, i) =>
-    '<button type="button" data-index="' + i + '" aria-label="Question ' + (i + 1) + (answers[i] ? ', répondue' : '') + '"' +
-    (i === index ? ' aria-current="step"' : '') + (answers[i] ? ' class="answered"' : '') + '>' + (i + 1) + '</button>').join('');
-  const interactive = question.type === 'arc';
+  byId('question-progress').value = submitted.size;
+  byId('questions').innerHTML = questions.map((item, i) =>
+    '<button type="button" data-index="' + i + '" aria-label="Question ' + (i + 1) + (submitted.has(item.id) ? ', vérifiée' : '') + '"' +
+    (i === index ? ' aria-current="step"' : '') + (submitted.has(item.id) ? ' class="answered"' : '') + '>' + (i + 1) + '</button>').join('');
+  const interactive = Boolean(question.type);
+  const locked = submitted.has(question.id);
+  const instruction = { arc: 'Sélectionne toutes les portions qui forment l’arc. Pour retirer une portion, sélectionne-la à nouveau.',
+    angle: 'Clique dans la région de l’angle choisi.', pair: 'Sélectionne deux angles. Pour en retirer un, sélectionne-le à nouveau.' };
   const choices = interactive ? '' :
     '<fieldset class="choices"><legend class="visually-hidden">Réponses proposées</legend>' + question.options.map((option, i) =>
       '<label class="option"><input type="radio" name="answer" value="' + i + '"' + (answers[index] === String(i) ? ' checked' : '') +
       '><span>' + option + '</span></label>').join('') + '</fieldset>';
   byId('exercise').innerHTML = '<div class="exercise-copy"><h2 id="exercise-title" tabindex="-1">' + question.title + '</h2>' +
     '<p class="prompt">' + question.prompt + '</p></div>' +
-    (interactive ? '<p class="instruction" id="arc-instruction">Sélectionne toutes les portions qui forment l’arc. Pour retirer une portion, sélectionne-la à nouveau.</p>' : '') +
+    (interactive && !locked ? '<p class="instruction">' + instruction[question.type] + '</p>' : '') +
     '<div class="figure-panel">' + question.figure + '</div>' +
-    (interactive ? '<div class="arc-actions"><span id="arc-status" role="status"></span><button type="button" class="text-button" id="clear-arcs">Effacer la sélection</button></div>' : choices);
-  if (interactive) updateQuizSelection();
+    (interactive ? (locked ? '' : '<div class="arc-actions"><span id="selection-status" role="status"></span><button type="button" class="text-button" id="clear-regions">Effacer la sélection</button></div>') : choices);
+  updateQuizSelection();
+  if (locked) paintCheckedAnswer(question, answers[current]);
   byId('previous').disabled = index === 0;
-  byId('next').textContent = index === questions.length - 1 ? 'Continuer vers l’autoévaluation' : 'Question suivante';
-  show('quiz', 'exercise-title');
+  byId('skip-question').hidden = locked;
+  byId('next').textContent = !locked ? 'Vérifier ma réponse' :
+    index === questions.length - 1 ? 'Continuer vers l’autoévaluation' : 'Question suivante';
+  show('quiz', focusFeedback ? 'answer-feedback' : 'exercise-title');
+  if (focusFeedback) byId('answer-feedback').scrollIntoView({ block: 'nearest' });
+
 }
 
 function optionList(labels, selected, empty) {
@@ -106,7 +158,7 @@ function optionList(labels, selected, empty) {
 }
 
 function renderSelf() {
-  const missing = answers.filter(answer => !answer).length;
+  const missing = questions.length - submitted.size;
   byId('self-status').textContent = missing ? missing + (missing === 1 ? ' question sans réponse.' : ' questions sans réponse.') : '';
   byId('self-fields').innerHTML = knowledgeCodes.map(code =>
     '<div class="rubric-row"><label for="self-' + code + '">' + goals[code][0] +
@@ -116,12 +168,13 @@ function renderSelf() {
 }
 
 function makeReport() {
-  return { version: 3, studentNumber, responses: Object.fromEntries(questions.map((question, index) => [question.id, answers[index]])), self: { ...self } };
+  return { version: 4, studentNumber, responses: Object.fromEntries(questions.map((question, index) =>
+    [question.id, submitted.has(question.id) ? answers[index] : ''])), checkOrder: [...checkOrder], self: { ...self } };
 }
 
 function observations(data, code) {
   if (data.version < 3) return data.items.map((status, index) => ({ status, code: priorCodes[index] })).filter(entry => entry.code === code);
-  return questions.filter(question => question.code === code).map(question => {
+  return questions.filter(question => question.code === code && Object.hasOwn(data.responses, question.id)).map(question => {
     const answer = data.responses[question.id];
     return { question, answer, status: assess(question, answer) };
   });
@@ -136,15 +189,26 @@ function displaySummary(items) {
 
 function selectedAnswer({ question, answer }) {
   if (!answer) return '';
-  return question.options ? question.options[Number(answer)] : answer.split(',').join(', ');
+  return question.options ? question.options[Number(answer)] : answer.split(',').map(key => question.labels?.[key] || key).join(', ');
 }
 
 function diagnosticNote({ question, answer, status }) {
   if (status !== 'wrong') return '';
   if (question.options) return question.feedback[answer] || '';
+  if (question.type === 'pair') {
+    const [left, right] = answer.split(',');
+    const sameVertex = left[0] === right[0];
+    const sectorGap = Math.abs(Number(left[1]) - Number(right[1]));
+    if (sameVertex) return sectorGap === 2 ?
+      'Les angles choisis sont opposés par le sommet.' : 'Les angles choisis sont adjacents.';
+    if (sectorGap === 0) return 'Les angles choisis sont correspondants.';
+    if (['a2,b0', 'a3,b1'].includes(answer)) return 'Les angles choisis sont alternes-internes.';
+    return 'Cette sélection est à comparer avec une paire qui respecte les positions demandées.';
+  }
+  if (question.type === 'angle') return '';
   const expected = question.answer.split(',');
   const selected = answer.split(',');
-  if (selected.every(part => !expected.includes(part)) && selected.length === arcCodes(question).length - expected.length) {
+  if (selected.every(part => !expected.includes(part)) && selected.length === regionCodes(question).length - expected.length) {
     return 'L’autre arc, celui qui passe par le sommet de l’angle, a été sélectionné.';
   }
   if (selected.every(part => expected.includes(part))) return 'Une partie de l’arc est repérée. Il manque une ou plusieurs portions.';
@@ -154,14 +218,16 @@ function diagnosticNote({ question, answer, status }) {
 function questionDetails(data, teacher = false) {
   if (data.version < 3) return '<p class="note">Ce bilan ancien contient les résultats par question, sans les choix détaillés.</p>';
   return '<details class="review"><summary>' + (teacher ? 'Voir les réponses item par item' : 'Voir mes réponses et les explications') +
-    '</summary><ol class="answers">' + questions.map(question => {
+    '</summary><ol class="answers">' + questions.filter(question => Object.hasOwn(data.responses, question.id)).map(question => {
       const answer = data.responses[question.id];
+      const seenEarlier = data.checkOrder && answer && data.checkOrder.slice(0, data.checkOrder.indexOf(question.id))
+        .some(id => questions.find(item => item.id === id)?.code === question.code);
       const entry = { question, answer, status: assess(question, answer) };
       const selected = selectedAnswer(entry);
       const diagnosis = diagnosticNote(entry);
       return '<li><strong>' + question.title + '</strong> · <span data-result="' + entry.status + '">' + resultLabels[entry.status] + '</span><p>' + question.prompt + '</p>' +
         (selected ? '<p><b>Réponse donnée</b> ' + escapeText(selected) + '</p>' : '') +
-        (diagnosis ? '<p>' + escapeText(diagnosis) + '</p>' : '') + '<p>' + question.explanation + '</p></li>';
+        (diagnosis ? '<p>' + escapeText(diagnosis) + '</p>' : '') + (seenEarlier ? '<p class="note">Après un retour sur cet objectif.</p>' : '') + '<p>' + question.explanation + '</p></li>';
     }).join('') + '</ol></details>';
 }
 
@@ -194,6 +260,8 @@ function renderReport() {
   byId('new-student').addEventListener('click', () => {
     if (!window.confirm('As-tu téléchargé ton bilan ? Les réponses de cet élève seront effacées de l’écran.')) return;
     answers.fill('');
+    submitted.clear();
+    checkOrder.length = 0;
     knowledgeCodes.forEach(code => delete self[code]);
     studentNumber = '';
     report = null;
@@ -207,10 +275,16 @@ function renderReport() {
 function validImport(data) {
   if (!data || typeof data.studentNumber !== 'string' || normalizeCode(data.studentNumber) !== data.studentNumber ||
       !data.self || typeof data.self !== 'object') return false;
-  if (data.version === 3) {
-    return data.responses && typeof data.responses === 'object' &&
-      knowledgeCodes.every(code => Object.hasOwn(selfLabels, data.self[code])) &&
-      questions.every(question => Object.hasOwn(data.responses, question.id) && validAnswer(question, data.responses[question.id]));
+  if (data.version === 3 || data.version === 4) {
+    const applicable = data.version === 3 ? questions.slice(0, 15) : questions;
+    if (!data.responses || typeof data.responses !== 'object' ||
+        Object.keys(data.responses).length !== applicable.length ||
+        !knowledgeCodes.every(code => Object.hasOwn(selfLabels, data.self[code])) ||
+        !applicable.every(question => Object.hasOwn(data.responses, question.id) && validAnswer(question, data.responses[question.id]))) return false;
+    if (data.version === 3) return true;
+    const validated = applicable.filter(question => data.responses[question.id]).map(question => question.id);
+    return Array.isArray(data.checkOrder) && data.checkOrder.length === validated.length &&
+      new Set(data.checkOrder).size === validated.length && data.checkOrder.every(id => validated.includes(id));
   }
   return [1, 2].includes(data.version) && Array.isArray(data.items) &&
     data.items.length === (data.version === 1 ? 10 : priorCodes.length) &&
@@ -231,7 +305,7 @@ function priority(code) {
   const blank = items.filter(item => item.status === 'blank' || item.status === 'format').length;
   const wantsHelp = imported.self[code] === 'help' || imported.self[code] === 'uncertain';
   if (paper[code] === 'A') return { rank: 0, reason: 'Une difficulté apparaît dans une production sur papier.' };
-  if (wrong >= 2 && paper[code] !== 'R') return { rank: 1, reason: 'Plusieurs réponses sur cette connaissance sont à reprendre.' };
+  if (wrong >= 2 && paper[code] !== 'R') return { rank: 1, reason: 'Plusieurs réponses sur cette connaissance sont à reprendre. Les réponses suivantes peuvent avoir bénéficié d’un retour.' };
   if (wrong || blank || paper[code] === '?') return { rank: 2, reason: paper[code] === 'R' && wrong ?
     'Les deux traces diffèrent. Un court contrôle peut les départager.' : 'Une réponse ou une observation reste à vérifier.' };
   if (wantsHelp) return { rank: 3, reason: 'L’élève hésite ou demande de l’aide.' };
@@ -270,29 +344,42 @@ byId('questions').addEventListener('click', event => {
   if (button) renderQuiz(Number(button.dataset.index));
 });
 byId('question').addEventListener('input', event => {
-  if (event.target.name !== 'answer') return;
+  if (event.target.name !== 'answer' || submitted.has(questions[current].id)) return;
   answers[current] = event.target.value;
   updateQuizSelection();
 });
 byId('exercise').addEventListener('click', event => {
-  const arc = event.target.closest('[data-arc]');
-  if (arc) toggleArc(arc);
-  if (event.target.id === 'clear-arcs') {
+  const target = event.target.closest('[data-arc], [data-region]');
+  if (target) toggleRegion(target);
+  if (event.target.id === 'clear-regions') {
     answers[current] = '';
     updateQuizSelection();
   }
 });
 byId('exercise').addEventListener('keydown', event => {
-  if (!event.target.matches('[data-arc]') || ![' ', 'Enter'].includes(event.key)) return;
+  if (!event.target.matches('[data-arc], [data-region]') || ![' ', 'Enter'].includes(event.key)) return;
   event.preventDefault();
-  toggleArc(event.target);
+  toggleRegion(event.target);
 });
 byId('previous').addEventListener('click', () => renderQuiz(current - 1));
-byId('question').addEventListener('submit', event => {
-  event.preventDefault();
+function advanceQuiz() {
   if (current === questions.length - 1) renderSelf();
   else renderQuiz(current + 1);
+}
+
+byId('question').addEventListener('submit', event => {
+  event.preventDefault();
+  const question = questions[current];
+  if (submitted.has(question.id)) {
+    advanceQuiz();
+    return;
+  }
+  if (!readyToCheck(question, answers[current])) return;
+  submitted.add(question.id);
+  checkOrder.push(question.id);
+  renderQuiz(current, true);
 });
+byId('skip-question').addEventListener('click', advanceQuiz);
 byId('go-self').addEventListener('click', renderSelf);
 byId('back-quiz').addEventListener('click', () => renderQuiz(current));
 byId('self-form').addEventListener('change', event => { self[event.target.dataset.code] = event.target.value; });

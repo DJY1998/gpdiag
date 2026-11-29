@@ -20,6 +20,21 @@ function arcPath(cx, cy, radius, start, end) {
     pair(position(cx, cy, radius, end));
 }
 
+function angleTarget(x, y, radius, start, end, id, name, number) {
+  const slice = arcPath(x, y, radius, start, end);
+  const shape = 'M' + pair([x, y]) + ' L' + slice.slice(1) + ' Z';
+  return '<path class="angle-target" data-region="' + id + '" d="' + shape +
+    '" role="button" tabindex="0" aria-label="' + name + '" aria-pressed="false"/>' +
+    label(number, position(x, y, radius * .69, (start + end) / 2), 'label target-label');
+}
+
+function cornerAngles(a, origin, b) {
+  const direction = ([x, y]) => Math.atan2(y - origin[1], x - origin[0]) * 180 / Math.PI;
+  const first = direction(a), second = direction(b);
+  const delta = ((second - first + 540) % 360) - 180;
+  return delta >= 0 ? [first, first + delta] : [first + delta, first];
+}
+
 function circularFigure(vertices, triangles, { center = false, diameter, selection = false } = {}) {
   const cx = 220, cy = 144, radius = 96;
   const point = name => position(cx, cy, radius, vertices[name]);
@@ -65,12 +80,20 @@ function circularFigure(vertices, triangles, { center = false, diameter, selecti
     Object.keys(vertices).join(', ') + '.', picture, selection);
 }
 
-function linePair(rotation, marked) {
+const labelledParallelAngles = Object.fromEntries(['a', 'b'].flatMap((id, i) =>
+  [0, 1, 2, 3].map(n => [id + n, 'angle ' + (i * 4 + n + 1)])));
+
+function linePair(rotation, marked, selectable = false) {
   const cx = 220, cy = 144, theta = rotation * Math.PI / 180;
   const turn = ([x, y]) => [cx + x * Math.cos(theta) - y * Math.sin(theta), cy + x * Math.sin(theta) + y * Math.cos(theta)];
   const intersections = [[-36, -42], [36, 42]];
   let picture = '';
-  for (const y of [-42, 42]) picture += line(turn([-125, y]), turn([125, y]));
+  for (const [i, y] of [-42, 42].entries()) {
+    picture += line(turn([-125, y]), turn([125, y]));
+    picture += line(turn([-97, y - 5]), turn([-89, y]), 'drawing parallel-mark') +
+      line(turn([-89, y]), turn([-97, y + 5]), 'drawing parallel-mark');
+    picture += label(i === 0 ? 'd' : 'e', turn([115, y - 13]), 'label line-name');
+  }
   picture += line(turn([-88, -102.67]), turn([88, 102.67]));
   const bounds = [[-180, -130.6], [-130.6, 0], [0, 49.4], [49.4, 180]];
   for (const [intersection, sector, name] of marked) {
@@ -79,7 +102,64 @@ function linePair(rotation, marked) {
     picture += '<path class="angle-mark" d="' + arcPath(x, y, 20, start + rotation, end + rotation) + '"/>' +
       label(name, position(x, y, 39, (start + end) / 2 + rotation), 'label angle-text');
   }
-  return diagram('Deux droites parallèles et leur sécante. Les angles α et β sont repérés.', picture);
+  if (selectable) {
+    const grow = 49;
+    for (const [i, intersection] of intersections.entries()) {
+      const [x, y] = turn(intersection);
+      for (const [sector, [start, end]] of bounds.entries()) {
+        const id = (i ? 'b' : 'a') + sector;
+        picture += angleTarget(x, y, grow, start + rotation, end + rotation, id, labelledParallelAngles[id], i * 4 + sector + 1);
+      }
+    }
+  }
+  return diagram('Les droites d et e sont parallèles. Une sécante les coupe. ' +
+    (selectable ? 'Huit angles numérotés sont sélectionnables.' : 'Les angles α et β sont repérés.'), picture, selectable);
+}
+
+function pairQuestion(id, type, rotation, pairs, explanation) {
+  const labels = labelledParallelAngles;
+  const possiblePairs = pairs.map(keys => keys.slice().sort().join(','));
+  return { id, code: 'O3-D', type: 'pair', title: 'Sélectionner une paire d’angles',
+    prompt: 'Les droites d et e sont parallèles. Sélectionne deux angles ' + type + '.',
+    figure: linePair(rotation, [], true), labels, answer: possiblePairs[0], accepted: possiblePairs,
+    explanation };
+}
+
+function centerQuestion(id, vertices, opening, answer, explanation) {
+  const cx = 220, cy = 144;
+  const [a, , b] = opening;
+  const start = Math.min(vertices[a], vertices[b]), end = Math.max(vertices[a], vertices[b]);
+  const rendered = circularFigure(vertices, [opening], { center: true });
+  const labels = { first: 'angle au centre 1', second: 'angle au centre 2' };
+  const targets = angleTarget(cx, cy, 51, start, end, 'first', labels.first, '1') +
+    angleTarget(cx, cy, 51, end, start + 360, 'second', labels.second, '2');
+  const figure = rendered.replace('role="img"', 'role="group"').replace('</svg>', targets + '</svg>');
+  return { id, code: 'O7-D', type: 'angle', title: 'Associer les deux angles',
+    prompt: 'Sélectionne l’angle au centre associé à l’angle inscrit ' + angleName(opening) + '.',
+    figure, labels, answer, explanation };
+}
+
+function thalesAngleQuestion(id, vertices, diameter, third, explanation) {
+  const cx = 220, cy = 144, radius = 96;
+  const labels = Object.fromEntries(Object.keys(vertices).map(name => [name, 'angle en ' + name]));
+  const names = Object.keys(vertices);
+  const points = Object.fromEntries(names.map(name => [name, position(cx, cy, radius, vertices[name])]));
+  const circle = '<circle class="drawing" cx="220" cy="144" r="96"/>';
+  const edges = names.map((name, i) => line(points[name], points[names[(i + 1) % 3]])).join('');
+  const center = '<circle class="dot" cx="220" cy="144" r="2.6"/>' + label('O', [228, 157]);
+  const vertexLabels = names.map(name => '<circle class="dot" cx="' + points[name][0] + '" cy="' + points[name][1] +
+    '" r="2.7"/>' + label(name, position(cx, cy, radius + 17, vertices[name]))).join('');
+  const targets = names.map(name => {
+    const [a, b] = names.filter(other => other !== name).map(other => points[other]);
+    const [x, y] = points[name];
+    const [start, end] = cornerAngles(a, points[name], b);
+    return angleTarget(x, y, 42, start, end, name, labels[name], '•');
+  }).join('');
+  const figure = diagram('Le diamètre [' + diameter + '] et les trois côtés du triangle sont tracés. Les trois angles sont sélectionnables.',
+    circle + edges + center + vertexLabels + targets, true);
+  return { id, code: 'O8-D1', type: 'angle', title: 'Repérer l’angle droit',
+    prompt: '[' + diameter + '] est un diamètre. ' + third + ' appartient au cercle. Sélectionne l’angle que le cercle de Thalès permet de déclarer droit.',
+    figure, labels, answer: third, explanation };
 }
 
 function rightTriangle(vertices, angleVertex) {
@@ -138,7 +218,7 @@ const goals = {
 };
 
 const questions = [
-  choice('paires-1', 'O3-D', 'Nommer une paire d’angles', 'Quelle paire forment α et β ?', linePair(-19, [[0, 2, 'α'], [1, 0, 'β']]),
+  choice('paires-1', 'O3-D', 'Nommer une paire d’angles', 'Les droites d et e sont parallèles. Quelle paire forment α et β ?', linePair(-19, [[0, 2, 'α'], [1, 0, 'β']]),
     ['Correspondants', 'Alternes-internes', 'Opposés par le sommet', 'Adjacents'], 1,
     'Les angles sont entre les parallèles et de part et d’autre de la sécante.',
     { 0: 'Alternes-internes confondus avec correspondants.' }),
@@ -158,7 +238,7 @@ const questions = [
     ['[AC]', '[AB]', '[BC]'], 0,
     'Le diamètre est l’hypoténuse, le côté opposé au sommet où se trouve l’angle droit.',
     { 1: 'Un côté de l’angle droit a été choisi comme diamètre.', 2: 'Un côté de l’angle droit a été choisi comme diamètre.' }),
-  choice('paires-2', 'O3-D', 'Nommer une paire d’angles', 'Quelle paire forment α et β ?', linePair(27, [[0, 1, 'α'], [1, 1, 'β']]),
+  choice('paires-2', 'O3-D', 'Nommer une paire d’angles', 'Les droites d et e sont parallèles. Quelle paire forment α et β ?', linePair(27, [[0, 1, 'α'], [1, 1, 'β']]),
     ['Alternes-internes', 'Adjacents', 'Correspondants', 'Opposés par le sommet'], 2,
     'Aux deux intersections, les angles occupent la même position par rapport à la sécante et aux parallèles.',
     { 0: 'Correspondants confondus avec alternes-internes.' }),
@@ -179,7 +259,7 @@ const questions = [
     ['Le cercle de centre L passant par M.', 'Le cercle de diamètre [KL].', 'Le cercle de diamètre [KM].', 'Le cercle de diamètre [LM].'], 2,
     'Les trois sommets appartiennent au cercle dont le diamètre est l’hypoténuse [KM].',
     { 1: 'Un côté de l’angle droit a été choisi comme diamètre.', 3: 'Un côté de l’angle droit a été choisi comme diamètre.' }),
-  choice('paires-3', 'O3-D', 'Nommer une paire d’angles', 'Quelle paire forment α et β ?', linePair(57, [[0, 0, 'α'], [0, 2, 'β']]),
+  choice('paires-3', 'O3-D', 'Nommer une paire d’angles', 'Les droites d et e sont parallèles. Quelle paire forment α et β ?', linePair(57, [[0, 0, 'α'], [0, 2, 'β']]),
     ['Adjacents', 'Alternes-internes', 'Correspondants', 'Opposés par le sommet'], 3,
     'Les angles ont le même sommet et les côtés de l’un prolongent ceux de l’autre.',
     { 0: 'Angles opposés au sommet confondus avec des angles qui partagent un côté.' }),
@@ -199,5 +279,19 @@ const questions = [
     rightTriangle({ U: [125, 214], V: [325, 64], W: [125, 64] }, 'W'),
     ['En W.', 'Au milieu de [UW].', 'Au milieu de [VW].', 'Au milieu de [UV].'], 3,
     'Le centre du cercle est le milieu de l’hypoténuse [UV].',
-    { 1: 'Le centre est placé au milieu d’un côté de l’angle droit.', 2: 'Le centre est placé au milieu d’un côté de l’angle droit.' })
+    { 1: 'Le centre est placé au milieu d’un côté de l’angle droit.', 2: 'Le centre est placé au milieu d’un côté de l’angle droit.' }),
+  pairQuestion('selection-alternes', 'alternes-internes', -36, [['a2', 'b0'], ['a3', 'b1']],
+    'Les deux angles sont à l’intérieur de la bande formée par les parallèles, de part et d’autre de la sécante.'),
+  centerQuestion('selection-centre-1', { A: 224, B: 329, S: 100 }, 'ASB', 'first',
+    'Le sommet S est sur le grand arc AB. L’angle inscrit intercepte le petit arc AB, qui correspond à l’angle au centre 1.'),
+  thalesAngleQuestion('selection-thales-1', { D: 161, E: 341, F: 245 }, 'DE', 'F',
+    'Le sommet F est sur le cercle et l’angle en F intercepte le demi-cercle de diamètre [DE].'),
+  pairQuestion('selection-correspondants', 'correspondants', 24, [['a1', 'b1'], ['a0', 'b0'], ['a2', 'b2'], ['a3', 'b3']],
+    'Les deux angles occupent la même position aux deux intersections de la sécante.'),
+  centerQuestion('selection-centre-2', { K: 197, M: 318, L: 261 }, 'KLM', 'second',
+    'Le sommet L est sur le petit arc KM. L’angle inscrit intercepte le grand arc KM, qui correspond à l’angle rentrant 2.'),
+  thalesAngleQuestion('selection-thales-2', { U: 235, V: 126, W: 55 }, 'UW', 'V',
+    'Le sommet V est sur le cercle et l’angle en V intercepte le diamètre [UW].'),
+  pairQuestion('selection-opposes', 'opposés par le sommet', 51, [['b1', 'b3'], ['a0', 'a2'], ['a1', 'a3'], ['b0', 'b2']],
+    'Les deux angles ont le même sommet. Les côtés de l’un prolongent ceux de l’autre.')
 ];
