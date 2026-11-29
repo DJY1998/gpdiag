@@ -130,7 +130,6 @@ thead { background: #eff0fa; }
   .table-wrap { overflow: visible; }
   td, th { padding: .4rem; }
 }
-.geometry .parallel-mark { stroke: var(--drawing); stroke-width: 2; }
 .geometry .line-name { font-style: italic; }
 .geometry .angle-target { fill: #dedaff; fill-opacity: .62; stroke: #9485d8; stroke-width: 1; stroke-linejoin: round; cursor: pointer; outline: none; }
 .geometry .angle-target:hover { fill-opacity: 1; }

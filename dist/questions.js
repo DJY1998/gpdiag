@@ -90,8 +90,6 @@ function linePair(rotation, marked, selectable = false) {
   let picture = '';
   for (const [i, y] of [-42, 42].entries()) {
     picture += line(turn([-125, y]), turn([125, y]));
-    picture += line(turn([-97, y - 5]), turn([-89, y]), 'drawing parallel-mark') +
-      line(turn([-89, y]), turn([-97, y + 5]), 'drawing parallel-mark');
     picture += label(i === 0 ? 'd' : 'e', turn([115, y - 13]), 'label line-name');
   }
   picture += line(turn([-88, -102.67]), turn([88, 102.67]));
