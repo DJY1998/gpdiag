@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Simulateur interactif de l’angle inscrit.">
+  <title>Simulateur de l’angle inscrit</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="page">
+    <header class="toolbar">
+      <div>
+        <p class="eyebrow">Espace – Figures géométriques planes · ES19</p>
+        <h1>Quel angle de vue&nbsp;?</h1>
+      </div>
+      <div class="controls" aria-label="Réglages de la figure">
+        <label class="switch">
+          <input id="angleToggle" type="checkbox">
+          <span class="switch-track" aria-hidden="true"><i></i></span>
+          <span>Afficher les valeurs</span>
+        </label>
+        <button id="resetButton" type="button">Réinitialiser</button>
+      </div>
+    </header>
+
+    <section class="simulator-card" aria-label="Simulateur interactif">
+      <div id="simulator"></div>
+      <p class="drag-note">Déplace A, B et S sur le cercle. Au clavier, sélectionne le point avec Tab puis utilise les flèches.</p>
+    </section>
+  </main>
+  <script src="geometry.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

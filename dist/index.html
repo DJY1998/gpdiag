@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Diagnostic des connaissances de base en géométrie, 11H A.">
+  <title>Diagnostic de géométrie · 11H A</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="questions.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="masthead"><div class="shell masthead-content">
+    <span><i aria-hidden="true"></i> Géométrie</span><span class="class-level">11H A · Niveau 3</span>
+  </div></header>
+  <main class="shell">
+    <section id="intro" class="entry">
+      <div class="entry-copy">
+        <h1 id="intro-title" tabindex="-1">Diagnostic<br>de géométrie</h1>
+        <p>Observe les figures, réponds à 15 questions, puis indique où tu en es.</p>
+        <form id="start-form">
+          <label for="student-number">Ton numéro d’élève</label>
+          <div class="start-fields">
+            <input type="text" id="student-number" class="numeric" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" placeholder="Ex. 07" autocomplete="off" required>
+            <button class="primary" type="submit">Commencer <span aria-hidden="true">→</span></button>
+          </div>
+        </form>
+        <button id="open-plan" class="text-button" type="button">Espace enseignant <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="entry-figure" aria-hidden="true">
+        <svg viewBox="0 0 440 400" fill="none">
+          <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M24 0H0V24" stroke="#dce1f0" stroke-width="1"/></pattern></defs>
+          <rect width="440" height="400" fill="url(#grid)"/>
+          <circle cx="220" cy="200" r="132" stroke="#26344e" stroke-width="2"/>
+          <path d="M334.32 266A132 132 0 0 1 88 200" stroke="#5b49d7" stroke-width="7" stroke-linecap="round"/>
+          <path d="M88 200L250 71.45L334.32 266M88 200H220L334.32 266" stroke="#26344e" stroke-width="2"/>
+          <path d="M229.2 88a26 26 0 0 0 31.2 7.2" stroke="#bc326b" stroke-width="3" stroke-linecap="round"/>
+          <path d="M251.18 218A36 36 0 0 1 184 200" stroke="#5b49d7" stroke-width="3" stroke-linecap="round"/>
+          <g fill="#26344e"><circle cx="88" cy="200" r="4"/><circle cx="334.32" cy="266" r="4"/><circle cx="250" cy="71.45" r="4"/><circle cx="220" cy="200" r="4"/></g>
+          <g class="entry-letters"><text x="67" y="194">A</text><text x="348" y="283">B</text><text x="254" y="57">S</text><text x="225" y="187">O</text></g>
+        </svg>
+      </div>
+    </section>
+    <section id="quiz" class="quiz" hidden>
+      <aside class="quiz-nav">
+        <div class="quiz-meta"><strong id="quiz-progress"></strong><span id="quiz-code"></span></div>
+        <progress id="question-progress" max="15" value="0" aria-label="Questions répondues"></progress>
+        <nav id="questions" class="steps" aria-label="Questions du diagnostic"></nav>
+      </aside>
+      <form id="question" class="card question-card">
+        <div id="exercise"></div>
+        <div class="actions quiz-actions">
+          <button type="button" class="secondary" id="previous">Précédent</button>
+          <button type="submit" class="primary" id="next">Question suivante</button>
+          <button type="button" class="text-button" id="go-self">Passer à l’autoévaluation</button>
+        </div>
+      </form>
+    </section>
+    <section id="self" class="card narrow" hidden>
+      <h2 id="self-title" tabindex="-1">Mon autoévaluation</h2>
+      <p>Pour chaque connaissance, indique où tu en es.</p>
+      <p id="self-status" class="note" role="status"></p>
+      <form id="self-form"><div id="self-fields"></div>
+        <div class="actions"><button type="button" class="secondary" id="back-quiz">Revenir aux questions</button><button class="primary" type="submit">Voir mon bilan</button></div>
+      </form>
+    </section>
+    <section id="report" class="card narrow" hidden></section>
+    <section id="teacher" class="card narrow" hidden>
+      <h2 id="teacher-title" tabindex="-1">Espace enseignant</h2>
+      <p>Importez le bilan de l’élève. Ajoutez vos observations du cahier et de l’écrit pour préparer le travail individualisé.</p>
+      <label class="file-label" for="import">Fichier de bilan</label>
+      <input type="file" id="import" accept=".json,application/json">
+      <p id="import-status" role="status"></p>
+      <div id="import-review"></div>
+      <form id="teacher-form" hidden><div id="paper-fields"></div>
+        <div class="actions"><button class="primary" type="submit">Proposer un plan</button></div>
+      </form>
+      <div id="plan"></div>
+      <p class="actions"><button id="teacher-home" class="text-button" type="button">Retour à l’accueil</button></p>
+    </section>
+    <noscript><p>Active JavaScript pour accéder au diagnostic.</p></noscript>
+  </main>
+</body>
+</html>
