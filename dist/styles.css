@@ -151,3 +151,10 @@ thead { background: #eff0fa; }
 @media (max-width: 730px) {
   .steps { grid-template-columns: repeat(11, 1fr); }
 }
+.geometry .associated-arc { fill: none; stroke: var(--accent); stroke-linecap: round; stroke-width: 4; }
+.geometry .center-arc { stroke-width: 3; }
+#send-status:empty { display: none; }
+#send-status[data-state="sent"] { color: #176346; }
+#send-status[data-state="failed"], #send-status[data-state="unavailable"] { color: #913442; }
+#paste-report textarea { display: block; width: 100%; margin-bottom: .65rem; padding: .65rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+#paste-report .file-label { margin-top: .8rem; }

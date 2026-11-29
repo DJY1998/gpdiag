@@ -35,7 +35,7 @@ function cornerAngles(a, origin, b) {
   return delta >= 0 ? [first, first + delta] : [first + delta, first];
 }
 
-function circularFigure(vertices, triangles, { center = false, diameter, selection = false } = {}) {
+function circularFigure(vertices, triangles, { center = false, diameter, selection = false, markedArc, emphasize = true } = {}) {
   const cx = 220, cy = 144, radius = 96;
   const point = name => position(cx, cy, radius, vertices[name]);
   const markedAngle = ([a, s, b], emphasis) => {
@@ -61,7 +61,12 @@ function circularFigure(vertices, triangles, { center = false, diameter, selecti
     picture += line([cx, cy], point(a), 'drawing construction') + line([cx, cy], point(b), 'drawing construction');
     picture += '<circle class="dot" cx="' + cx + '" cy="' + cy + '" r="2.6"/>' + label('O', [cx, cy + 17]);
   }
-  picture += triangles.slice(1).map(t => markedAngle(t, false)).join('') + markedAngle(triangles[0], true);
+  if (markedArc) {
+    const [start, end] = markedArc;
+    picture += '<path class="associated-arc" d="' + arcPath(cx, cy, radius, start, end) + '"/>' +
+      '<path class="associated-arc center-arc" d="' + arcPath(cx, cy, 35, start, end) + '"/>';
+  }
+  picture += triangles.slice(1).map(t => markedAngle(t, false)).join('') + markedAngle(triangles[0], emphasize);
   for (const [name, degrees] of Object.entries(vertices)) {
     const [x, y] = point(name);
     picture += '<circle class="dot" cx="' + x + '" cy="' + y + '" r="2.7"/>' +
@@ -76,8 +81,9 @@ function circularFigure(vertices, triangles, { center = false, diameter, selecti
         name + next, 'Portion de ' + name + ' à ' + next + ' dans le sens des aiguilles d’une montre');
     }
   }
-  return diagram('Cercle et angles inscrits. L’angle ' + triangles[0] + ' est mis en évidence. Points placés sur le cercle : ' +
-    Object.keys(vertices).join(', ') + '.', picture, selection);
+  return diagram('Cercle et angles inscrits. ' + (emphasize ? 'L’angle ' + triangles[0] + ' est mis en évidence. ' : '') +
+    (markedArc ? 'Le grand arc et l’angle rentrant correspondant sont marqués. ' : '') +
+    'Points sur le cercle : ' + Object.keys(vertices).join(', ') + '.', picture, selection);
 }
 
 const labelledParallelAngles = Object.fromEntries(['a', 'b'].flatMap((id, i) =>
@@ -105,13 +111,14 @@ function linePair(rotation, marked, selectable = false) {
     for (const [i, intersection] of intersections.entries()) {
       const [x, y] = turn(intersection);
       for (const [sector, [start, end]] of bounds.entries()) {
+        if (marked.some(([vertex, part]) => vertex === i && part === sector)) continue;
         const id = (i ? 'b' : 'a') + sector;
         picture += angleTarget(x, y, grow, start + rotation, end + rotation, id, labelledParallelAngles[id], i * 4 + sector + 1);
       }
     }
   }
   return diagram('Les droites d et e sont parallèles. Une sécante les coupe. ' +
-    (selectable ? 'Huit angles numérotés sont sélectionnables.' : 'Les angles α et β sont repérés.'), picture, selectable);
+    (selectable ? (marked.length ? 'L’angle α est repéré. Les autres angles sont sélectionnables.' : 'Huit angles numérotés sont sélectionnables.') : 'Les angles α et β sont repérés.'), picture, selectable);
 }
 
 function pairQuestion(id, type, rotation, pairs, explanation) {
@@ -215,7 +222,7 @@ const goals = {
   O12: ['Démontrer la propriété du cercle de Thalès', 'Utilise le rayon ajouté pour repérer deux triangles isocèles, puis relie leurs angles à la somme des angles du triangle.', 'Fiche de preuve de L7.']
 };
 
-const questions = [
+const previousQuestions = [
   choice('paires-1', 'O3-D', 'Nommer une paire d’angles', 'Les droites d et e sont parallèles. Quelle paire forment α et β ?', linePair(-19, [[0, 2, 'α'], [1, 0, 'β']]),
     ['Correspondants', 'Alternes-internes', 'Opposés par le sommet', 'Adjacents'], 1,
     'Les angles sont entre les parallèles et de part et d’autre de la sécante.',
@@ -263,8 +270,8 @@ const questions = [
     { 0: 'Angles opposés au sommet confondus avec des angles qui partagent un côté.' }),
   arcQuestion('arc-3', secondArcFigure, 'KML', 'KNM', ['KL'],
     'Le sommet M est sur le grand arc KL. L’arc intercepté est la portion KL du côté opposé.'),
-  choice('double-3', 'O7-D', 'Comparer deux angles', 'L’angle inscrit ' + angleName('ASB') + ' intercepte le grand arc AB. Quelle relation donne sa mesure ?',
-    circularFigure({ A: 217, B: 315, S: 265, T: 87 }, ['ASB', 'ATB'], { center: true }),
+  choice('double-3', 'O7-D', 'Comparer deux angles', 'Le grand arc AB et son angle au centre rentrant sont marqués en violet. Comment obtenir la mesure de l’angle inscrit ' + angleName('ASB') + ' ?',
+    circularFigure({ A: 217, B: 315, S: 265, T: 87 }, ['ASB', 'ATB'], { center: true, markedArc: [315, 577] }),
     ['La moitié de l’angle au centre associé au petit arc.', 'La moitié de l’angle au centre rentrant associé au grand arc.', 'Le double de l’angle au centre associé au grand arc.', 'La mesure de l’autre angle inscrit représenté.'], 1,
     'Il faut prendre la moitié de la mesure de l’angle au centre qui suit le grand arc intercepté par l’angle en S.',
     { 0: 'Le petit arc est choisi malgré un angle inscrit qui intercepte le grand arc.', 2: 'Rapport de doublement inversé.' }),
@@ -293,3 +300,40 @@ const questions = [
   pairQuestion('selection-opposes', 'opposés par le sommet', 51, [['b1', 'b3'], ['a0', 'a2'], ['a1', 'a3'], ['b0', 'b2']],
     'Les deux angles ont le même sommet. Les côtés de l’un prolongent ceux de l’autre.')
 ];
+
+function pickInscribedAngle(id, code, title, prompt, vertices, candidates, answer, explanation, { anchor, diameter } = {}) {
+  const cx = 220, cy = 144, radius = 96;
+  const point = name => position(cx, cy, radius, vertices[name]);
+  const openings = anchor ? [anchor, ...candidates] : candidates;
+  const svg = circularFigure(vertices, openings, { center: Boolean(diameter), diameter, emphasize: Boolean(anchor) });
+  const labels = Object.fromEntries(candidates.map(opening => [opening, 'angle ' + opening]));
+  const targets = candidates.map(opening => {
+    const [a, s, b] = opening;
+    const [x, y] = point(s);
+    const [start, end] = cornerAngles(point(a), [x, y], point(b));
+    return angleTarget(x, y, 42, start, end, opening, labels[opening], '•');
+  }).join('');
+  return { id, code, title, type: 'angle', prompt, labels, answer, explanation,
+    figure: svg.replace('role="img"', 'role="group"').replace('</svg>', targets + '</svg>') };
+}
+
+const newAngleQuestions = [
+  {
+    id: 'angle-alterne-avec-alpha', code: 'O3-D', type: 'angle', title: 'Trouver l’autre angle',
+    prompt: 'Les droites d et e sont parallèles. Sélectionne l’angle qui forme une paire d’alternes-internes avec α.',
+    figure: linePair(38, [[0, 3, 'α']], true), labels: labelledParallelAngles, answer: 'b1',
+    explanation: 'Avec α, l’angle 6 forme une paire d’alternes-internes. Les deux angles sont entre d et e et de part et d’autre de la sécante.'
+  },
+  pickInscribedAngle('angle-inscrit-meme-arc', 'O7-D', 'Retrouver le même arc',
+    'Sélectionne l’angle inscrit qui intercepte le même arc que ' + angleName('ASB') + ' (en rose).',
+    { A: 163, B: 25, S: 244, T: 307, U: 112, V: 70 }, ['ATB', 'AUB', 'AVT'], 'ATB',
+    'Les angles ASB et ATB interceptent tous les deux l’arc AB qui ne contient ni S ni T. Ils sont isométriques.', { anchor: 'ASB' }),
+  pickInscribedAngle('angle-droit-plusieurs-triangles', 'O8-D1', 'L’angle qui intercepte le diamètre',
+    '[AB] est un diamètre. Parmi les angles proposés, sélectionne celui dont le cercle de Thalès permet de conclure qu’il est droit.',
+    { A: 15, B: 195, C: 260, D: 305, E: 82 }, ['ACB', 'ADE', 'BEC'], 'ACB',
+    'L’angle ACB s’appuie sur A et B, les extrémités du diamètre. Le sommet C est sur le cercle.', { diameter: 'AB' })
+];
+
+const earlySelections = new Map([[4, newAngleQuestions[0]], [8, newAngleQuestions[1]], [10, newAngleQuestions[2]]]);
+const questions = previousQuestions.map((question, index) => earlySelections.get(index) || question)
+  .concat([...earlySelections.keys()].map(index => previousQuestions[index]));

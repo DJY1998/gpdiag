@@ -20,6 +20,9 @@ let studentNumber = '';
 let report = null;
 let imported = null;
 let importRevision = 0;
+const isOfficialSite = location.origin === 'https://gpdiag.netlify.app';
+const netlifyForm = document.forms.namedItem('gpdiag-diagnostic');
+let transmission = 'idle';
 
 function show(view, focus) {
   for (const id of views) byId(id).hidden = id !== view;
@@ -159,6 +162,8 @@ function optionList(labels, selected, empty) {
 
 function renderSelf() {
   const missing = questions.length - submitted.size;
+  byId('online-send-note').hidden = !isOfficialSite;
+  byId('submit-self').textContent = isOfficialSite ? 'Envoyer et voir mon bilan' : 'Voir mon bilan';
   byId('self-status').textContent = missing ? missing + (missing === 1 ? ' question sans réponse.' : ' questions sans réponse.') : '';
   byId('self-fields').innerHTML = knowledgeCodes.map(code =>
     '<div class="rubric-row"><label for="self-' + code + '">' + goals[code][0] +
@@ -168,7 +173,7 @@ function renderSelf() {
 }
 
 function makeReport() {
-  return { version: 4, studentNumber, responses: Object.fromEntries(questions.map((question, index) =>
+  return { version: 5, studentNumber, responses: Object.fromEntries(questions.map((question, index) =>
     [question.id, submitted.has(question.id) ? answers[index] : ''])), checkOrder: [...checkOrder], self: { ...self } };
 }
 
@@ -246,19 +251,70 @@ function rowsFor(data, list, teacher = false) {
     '<td>' + (selfLabels[data.self[code]] || '—') + '</td></tr>').join('');
 }
 
+function refreshTransmission() {
+  const status = byId('send-status');
+  const retry = byId('retry-report');
+  const pending = transmission === 'pending';
+  retry.hidden = transmission !== 'failed';
+  byId('new-student').disabled = pending;
+  status.dataset.state = transmission;
+  status.textContent = {
+    idle: '',
+    pending: 'Transmission du bilan…',
+    sent: 'Bilan transmis à ton enseignant.',
+    failed: 'Le bilan n’a pas été transmis. Réessaie ou télécharge le fichier.',
+    unavailable: 'L’envoi en ligne est indisponible. Télécharge le bilan pour le remettre à ton enseignant.'
+  }[transmission];
+}
+
+async function sendReport() {
+  if (!isOfficialSite || transmission === 'pending' || transmission === 'sent') return;
+  if (!netlifyForm || netlifyForm.hasAttribute('data-netlify') || !netlifyForm.elements.namedItem('form-name')) {
+    transmission = 'unavailable';
+    refreshTransmission();
+    return;
+  }
+  transmission = 'pending';
+  refreshTransmission();
+  const fields = new URLSearchParams({
+    'form-name': netlifyForm.name,
+    'site-web': '',
+    'numero-eleve': report.studentNumber,
+    resultats: knowledgeCodes.map(code => code + ' : ' + displaySummary(observations(report, code))).join(' | '),
+    bilan: JSON.stringify(report)
+  });
+  try {
+    const response = await fetch('/', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: fields,
+      signal: AbortSignal.timeout(12000)
+    });
+    transmission = response.ok ? 'sent' : 'failed';
+  } catch {
+    transmission = 'failed';
+  }
+  refreshTransmission();
+}
+
 function renderReport() {
   report = makeReport();
+  transmission = 'idle';
   byId('report').innerHTML = '<h2 id="report-title" tabindex="-1">Bilan de l’élève ' + studentNumber + '</h2>' +
-    '<p>Télécharge le fichier à remettre à l’enseignant. Le plan de travail sera préparé après les exercices sur papier.</p>' +
+    '<p>Le plan de travail sera préparé après les exercices sur papier.</p>' +
+    (!isOfficialSite ? '<p>Télécharge le fichier à remettre à l’enseignant.</p>' : '') +
+    '<p id="send-status" role="status"></p>' +
     '<div class="actions"><button id="download" class="primary" type="button">Télécharger mon bilan</button>' +
+    '<button id="retry-report" class="secondary" type="button" hidden>Réessayer l’envoi</button>' +
     '<button id="print-report" class="secondary" type="button">Imprimer</button>' +
     '<button id="new-student" class="text-button" type="button">Nouvel élève</button></div>' +
     '<div class="table-wrap"><table><thead><tr><th scope="col">Connaissance</th><th scope="col">Réponses correctes</th><th scope="col">Mon avis</th></tr></thead><tbody>' +
     rowsFor(report, knowledgeCodes) + '</tbody></table></div>' + questionDetails(report);
   byId('download').addEventListener('click', downloadReport);
   byId('print-report').addEventListener('click', () => window.print());
+  byId('retry-report').addEventListener('click', sendReport);
   byId('new-student').addEventListener('click', () => {
-    if (!window.confirm('As-tu téléchargé ton bilan ? Les réponses de cet élève seront effacées de l’écran.')) return;
+    if (transmission !== 'sent' && !window.confirm('As-tu téléchargé ton bilan ? Les réponses de cet élève seront effacées de l’écran.')) return;
     answers.fill('');
     submitted.clear();
     checkOrder.length = 0;
@@ -270,13 +326,14 @@ function renderReport() {
     show('intro', 'intro-title');
   });
   show('report', 'report-title');
+  sendReport();
 }
 
 function validImport(data) {
   if (!data || typeof data.studentNumber !== 'string' || normalizeCode(data.studentNumber) !== data.studentNumber ||
       !data.self || typeof data.self !== 'object') return false;
-  if (data.version === 3 || data.version === 4) {
-    const applicable = data.version === 3 ? questions.slice(0, 15) : questions;
+  if ([3, 4, 5].includes(data.version)) {
+    const applicable = data.version === 3 ? previousQuestions.slice(0, 15) : data.version === 4 ? previousQuestions : questions;
     if (!data.responses || typeof data.responses !== 'object' ||
         Object.keys(data.responses).length !== applicable.length ||
         !knowledgeCodes.every(code => Object.hasOwn(selfLabels, data.self[code])) ||
@@ -386,23 +443,46 @@ byId('self-form').addEventListener('change', event => { self[event.target.datase
 byId('self-form').addEventListener('submit', event => { event.preventDefault(); renderReport(); });
 byId('open-plan').addEventListener('click', () => show('teacher', 'teacher-title'));
 byId('teacher-home').addEventListener('click', () => show('intro', 'intro-title'));
-byId('import').addEventListener('change', async event => {
-  const revision = ++importRevision;
+function resetImport() {
   imported = null;
   codes.forEach(code => delete paper[code]);
   for (const id of ['import-review', 'plan']) byId(id).innerHTML = '';
   byId('teacher-form').hidden = true;
+}
+
+function loadImportedReport(raw) {
   try {
-    const file = event.target.files[0];
-    const data = file && file.size < 16000 ? JSON.parse(await file.text()) : null;
-    if (revision !== importRevision) return;
+    const data = raw && raw.length < 16000 ? JSON.parse(raw) : null;
     if (!validImport(data)) throw new Error('Bilan non reconnu');
     imported = data;
     byId('import-status').textContent = 'Bilan chargé · Élève ' + data.studentNumber;
     byId('import-review').innerHTML = questionDetails(imported, true);
     renderPaper();
+    return true;
   } catch {
-    if (revision === importRevision) byId('import-status').textContent = 'Choisissez le fichier de bilan téléchargé par l’élève.';
+    byId('import-status').textContent = 'Choisissez le fichier de l’élève ou collez le champ bilan de Netlify.';
+    return false;
+  }
+}
+
+byId('import').addEventListener('change', async event => {
+  const revision = ++importRevision;
+  resetImport();
+  const file = event.target.files[0];
+  try {
+    const raw = file && file.size < 16000 ? await file.text() : '';
+    if (revision === importRevision) loadImportedReport(raw);
+  } catch {
+    if (revision === importRevision) loadImportedReport('');
+  }
+});
+byId('import-json').addEventListener('click', () => {
+  ++importRevision;
+  resetImport();
+  const field = byId('report-json');
+  if (loadImportedReport(field.value)) {
+    field.value = '';
+    byId('paste-report').open = false;
   }
 });
 byId('teacher-form').addEventListener('change', event => { paper[event.target.dataset.code] = event.target.value; });

@@ -17,7 +17,7 @@
     <section id="intro" class="entry">
       <div class="entry-copy">
         <h1 id="intro-title" tabindex="-1">Diagnostic<br>de géométrie</h1>
-        <p>Observe les figures, réponds à 22 questions, puis indique où tu en es.</p>
+        <p>Observe les figures, réponds à 25 questions, puis indique où tu en es.</p>
         <form id="start-form">
           <label for="student-number">Ton numéro d’élève</label>
           <div class="start-fields">
@@ -44,7 +44,7 @@
     <section id="quiz" class="quiz" hidden>
       <aside class="quiz-nav">
         <div class="quiz-meta"><strong id="quiz-progress"></strong><span id="quiz-code"></span></div>
-        <progress id="question-progress" max="22" value="0" aria-label="Questions vérifiées"></progress>
+        <progress id="question-progress" max="25" value="0" aria-label="Questions vérifiées"></progress>
         <nav id="questions" class="steps" aria-label="Questions du diagnostic"></nav>
       </aside>
       <form id="question" class="card question-card">
@@ -61,8 +61,9 @@
       <h2 id="self-title" tabindex="-1">Mon autoévaluation</h2>
       <p>Pour chaque connaissance, indique où tu en es.</p>
       <p id="self-status" class="note" role="status"></p>
+      <p id="online-send-note" class="note" hidden>À la validation, le site envoie ton bilan à ton enseignant sous ton numéro d’élève.</p>
       <form id="self-form"><div id="self-fields"></div>
-        <div class="actions"><button type="button" class="secondary" id="back-quiz">Revenir aux questions</button><button class="primary" type="submit">Voir mon bilan</button></div>
+        <div class="actions"><button type="button" class="secondary" id="back-quiz">Revenir aux questions</button><button class="primary" type="submit" id="submit-self">Voir mon bilan</button></div>
       </form>
     </section>
     <section id="report" class="card narrow" hidden></section>
@@ -72,6 +73,12 @@
       <label class="file-label" for="import">Fichier de bilan</label>
       <input type="file" id="import" accept=".json,application/json">
       <p id="import-status" role="status"></p>
+      <details class="review" id="paste-report">
+        <summary>Coller un bilan depuis Netlify</summary>
+        <label class="file-label" for="report-json">Champ bilan de la soumission</label>
+        <textarea id="report-json" rows="4" maxlength="16000" spellcheck="false"></textarea>
+        <button id="import-json" class="secondary" type="button">Charger le bilan collé</button>
+      </details>
       <div id="import-review"></div>
       <form id="teacher-form" hidden><div id="paper-fields"></div>
         <div class="actions"><button class="primary" type="submit">Proposer un plan</button></div>
@@ -81,5 +88,11 @@
     </section>
     <noscript><p>Active JavaScript pour accéder au diagnostic.</p></noscript>
   </main>
+  <form name="gpdiag-diagnostic" method="POST" data-netlify="true" netlify-honeypot="site-web" hidden>
+    <input type="hidden" name="site-web">
+    <input type="hidden" name="numero-eleve">
+    <input type="hidden" name="resultats">
+    <textarea name="bilan"></textarea>
+  </form>
 </body>
 </html>
