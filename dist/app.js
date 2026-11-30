@@ -28,7 +28,8 @@ const planStatusLabels = {
   confirm: 'À confirmer',
   unobserved: 'Sans observation · à évaluer'
 };
-const isOfficialSite = location.origin === 'https://gpdiag.netlify.app';
+const isOfficialSite = location.origin === 'https://gpdiag.netlify.app' &&
+  new URLSearchParams(location.search).get('mode') !== 'local';
 const netlifyForm = document.forms.namedItem('gpdiag-diagnostic');
 let transmission = 'idle';
 
@@ -332,7 +333,7 @@ function validImport(data) {
 function renderPaper() {
   byId('paper-fields').innerHTML = codes.map(code => '<div class="rubric-row"><label for="paper-' + code +
     '"><small>' + code + '</small> ' + goals[code][0] + '</label><select data-code="' + code + '" id="paper-' + code + '">' +
-    optionList(paperLabels, paper[code], 'Aucune observation saisie') + '</select></div>').join('');
+    optionList(code === 'O12' ? { R: 'R · Preuve individuelle réussie avec le guidage prévu', A: 'A · Point à reprendre', '?': '? · Trace individuelle insuffisante ou aide supplémentaire' } : code === 'O11a' ? { R: 'R · Conjecture individuelle formulée', A: 'A · Point à reprendre', '?': '? · Production du binôme seule ou trace insuffisante' } : paperLabels, paper[code], 'Aucune observation saisie') + '</select></div>').join('');
   byId('teacher-form').hidden = false;
 }
 
@@ -346,7 +347,8 @@ function planAssessment(code) {
   }
   if (paper[code] === 'R') {
     return wrong ? { status: 'confirm', reason: 'La réussite sur papier et le résultat en ligne diffèrent. Vérifier sur une autre figure.' } :
-      { status: 'acquired', reason: 'Réussite autonome relevée par l’enseignant.' };
+      { status: 'acquired', reason: ['O11a', 'O12'].includes(code) ?
+        'Trace individuelle réussie, dans les conditions de guidage prévues pour cet objectif.' : 'Réussite autonome relevée par l’enseignant.' };
   }
   if (wrong >= 2) {
     return { status: 'practice', rank: 1, reason: 'Plusieurs réponses validées en ligne montrent un point à reprendre.' };
@@ -358,6 +360,9 @@ function planAssessment(code) {
     return { status: 'unobserved', reason: 'Aucune production exploitable. Prévoir une courte tâche pour observer cet objectif.' };
   }
   if (correct >= 2 && correct === items.length) {
+    if (['O7-D', 'O8-D1', 'O8-D2'].includes(code)) {
+      return { status: 'confirm', reason: 'Reconnaissance réussie en ligne. Vérifier la formulation individuelle au cahier, sans aide-mémoire.' };
+    }
     return { status: 'acquired', reason: [4, 5].includes(imported.version) ? 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' : 'Les réponses en ligne concordent dans les situations proposées.' };
   }
   return { status: 'confirm', reason: 'Les réponses en ligne donnent une indication à vérifier.' };
