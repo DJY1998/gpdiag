@@ -20,6 +20,13 @@ let studentNumber = '';
 let report = null;
 let imported = null;
 let importRevision = 0;
+let manualPriorities = null;
+const planStatusLabels = {
+  acquired: 'Acquis',
+  practice: 'À retravailler',
+  confirm: 'À confirmer',
+  unobserved: 'Sans observation · à évaluer'
+};
 const isOfficialSite = location.origin === 'https://gpdiag.netlify.app';
 const netlifyForm = document.forms.namedItem('gpdiag-diagnostic');
 let transmission = 'idle';
@@ -245,10 +252,9 @@ function downloadReport() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function rowsFor(data, list, teacher = false) {
+function rowsFor(data, list) {
   return list.map(code => '<tr><th scope="row"><small>' + code + '</small>' + goals[code][0] + '</th><td>' +
-    displaySummary(observations(data, code)) + '</td>' + (teacher ? '<td>' + (paperLabels[paper[code]] || '—') + '</td>' : '') +
-    '<td>' + (selfLabels[data.self[code]] || '—') + '</td></tr>').join('');
+    displaySummary(observations(data, code)) + '</td><td>' + (selfLabels[data.self[code]] || '—') + '</td></tr>').join('');
 }
 
 function refreshTransmission() {
@@ -356,33 +362,98 @@ function renderPaper() {
   byId('teacher-form').hidden = false;
 }
 
-function priority(code) {
+function planAssessment(code) {
   const items = observations(imported, code);
+  const correct = items.filter(item => item.status === 'correct').length;
   const wrong = items.filter(item => item.status === 'wrong').length;
-  const blank = items.filter(item => item.status === 'blank' || item.status === 'format').length;
-  const wantsHelp = imported.self[code] === 'help' || imported.self[code] === 'uncertain';
-  if (paper[code] === 'A') return { rank: 0, reason: 'Une difficulté apparaît dans une production sur papier.' };
-  if (wrong >= 2 && paper[code] !== 'R') return { rank: 1, reason: 'Plusieurs réponses sur cette connaissance sont à reprendre. Les réponses suivantes peuvent avoir bénéficié d’un retour.' };
-  if (wrong || blank || paper[code] === '?') return { rank: 2, reason: paper[code] === 'R' && wrong ?
-    'Les deux traces diffèrent. Un court contrôle peut les départager.' : 'Une réponse ou une observation reste à vérifier.' };
-  if (wantsHelp) return { rank: 3, reason: 'L’élève hésite ou demande de l’aide.' };
-  return null;
+  const selfReportsDifficulty = ['help', 'uncertain'].includes(imported.self[code]);
+
+  if (paper[code] === 'A') {
+    return { status: 'practice', rank: 0, reason: 'Une production sur papier montre un point à reprendre.' };
+  }
+  if (paper[code] === 'R') {
+    return wrong ? { status: 'confirm', reason: 'La réussite sur papier et le résultat en ligne diffèrent. Vérifier sur une autre figure.' } :
+      { status: 'acquired', reason: 'Réussite autonome relevée par l’enseignant.' };
+  }
+  if (wrong >= 2) {
+    return { status: 'practice', rank: 1, reason: 'Plusieurs réponses validées en ligne montrent un point à reprendre.' };
+  }
+  if (paper[code] === '?') {
+    return { status: 'confirm', reason: 'L’observation sur papier demande une vérification.' };
+  }
+  if (!correct && !wrong) {
+    return { status: 'unobserved', reason: 'Aucune production exploitable. Prévoir une courte tâche pour observer cet objectif.' };
+  }
+  if (correct >= 2 && correct === items.length && !selfReportsDifficulty) {
+    return { status: 'acquired', reason: 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' };
+  }
+  return { status: 'confirm', reason: selfReportsDifficulty && correct === items.length ?
+    'Les réponses sont correctes et l’élève signale une hésitation ou un besoin d’aide.' :
+    'Les réponses en ligne donnent une indication à vérifier.' };
 }
 
-function renderPlan() {
-  const priorities = codes.flatMap(code => {
-    const candidate = priority(code);
-    return candidate ? [{ code, ...candidate }] : [];
-  }).sort((a, b) => a.rank - b.rank).slice(0, 2);
+function renderPlan(focusId) {
+  const assessment = Object.fromEntries(codes.map(code => [code, planAssessment(code)]));
+  const suggested = codes.filter(code => assessment[code].status === 'practice')
+    .sort((a, b) => assessment[a].rank - assessment[b].rank).slice(0, 2);
+  const selected = manualPriorities ?? [suggested[0] || '', suggested[1] || ''];
+  const selections = selected.map((code, index) =>
+    '<div class="rubric-row"><label for="priority-' + index + '">Priorité ' + (index + 1) +
+    '</label><select id="priority-' + index + '"><option value="">Aucun objectif</option>' +
+    codes.map(option => '<option value="' + option + '"' + (option === code ? ' selected' : '') +
+      (option === selected[1 - index] ? ' disabled' : '') + '>' + option + ' · ' + goals[option][0] +
+      '</option>').join('') + '</select></div>').join('');
+  const recommendations = selected.filter(Boolean).map(code => {
+    const { status, reason } = assessment[code];
+    return '<article class="result"><h4>' + code + ' · ' + goals[code][0] + '</h4><p><b>' +
+      planStatusLabels[status] + '.</b> ' + reason + '</p><p>' + goals[code][1] +
+      '</p><p class="note">' + goals[code][2] + '</p></article>';
+  }).join('');
+  const groups = Object.entries(planStatusLabels).map(([status, label]) => {
+    const entries = codes.filter(code => assessment[code].status === status);
+    return '<section><h5>' + label + '</h5><p>' + (entries.join(', ') || 'Aucun') + '</p></section>';
+  }).join('');
+  const toCheck = codes.some(code => ['unobserved', 'confirm'].includes(assessment[code].status));
+  const hasAcquired = codes.some(code => assessment[code].status === 'acquired');
+  const nextSteps = [];
+  if (!suggested.length && !recommendations && hasAcquired) {
+    nextSteps.push('Vous pouvez proposer un problème de transfert sur les acquis repérés.');
+  }
+  if (toCheck) {
+    nextSteps.push('Prévoyez une tâche courte pour les objectifs à confirmer ou sans observation.');
+  }
+  const nextStep = nextSteps.length ? '<p>' + nextSteps.join(' ') + '</p>' : '';
+  const traceRows = codes.map(code => '<tr><th scope="row"><small>' + code + '</small>' + goals[code][0] +
+    '</th><td>' + planStatusLabels[assessment[code].status] + '<br><span class="note">' + assessment[code].reason +
+    '</span></td><td>' + displaySummary(observations(imported, code)) + '</td><td>' +
+    (paperLabels[paper[code]] || '—') + '</td><td>' + (selfLabels[imported.self[code]] || '—') + '</td></tr>').join('');
+
   byId('plan').innerHTML = '<h3 id="plan-title" tabindex="-1">Proposition pour l’élève ' + imported.studentNumber + '</h3>' +
-    (priorities.length ? priorities.map(({ code, reason }) => '<article class="result"><h4>' + code + ' · ' + goals[code][0] + '</h4><p>' +
-      reason + '</p><p>' + goals[code][1] + '</p><p class="note">' + goals[code][2] + '</p></article>').join('') :
-      '<p>Les traces disponibles permettent de proposer un problème de transfert.</p>') +
-    '<details class="review"><summary>Voir les trois traces</summary><div class="table-wrap"><table><thead><tr><th scope="col">Objectif</th><th scope="col">En ligne</th>' +
-    '<th scope="col">Sur papier</th><th scope="col">Autoévaluation</th></tr></thead><tbody>' + rowsFor(imported, codes, true) + '</tbody></table></div></details>' +
+    '<section class="plan-controls"><h4>Priorités du plan</h4><p>' + (suggested.length ?
+      'Suggestions du site · ' + suggested.join(', ') + '. Vous pouvez les modifier.' :
+      'Aucune priorité de remédiation proposée à partir des traces disponibles. Vous pouvez choisir un objectif.') +
+    '</p>' + selections + (manualPriorities ?
+      '<button id="restore-priorities" type="button" class="secondary">Reprendre les suggestions</button>' : '') +
+    '</section>' + recommendations + nextStep +
+    '<section class="plan-overview"><h4>État des objectifs</h4><div>' + groups + '</div></section>' +
+    '<details class="review"><summary>Voir les traces par objectif</summary><div class="table-wrap"><table><thead><tr>' +
+    '<th scope="col">Objectif</th><th scope="col">État et repère</th><th scope="col">En ligne</th>' +
+    '<th scope="col">Sur papier</th><th scope="col">Autoévaluation</th></tr></thead><tbody>' + traceRows + '</tbody></table></div></details>' +
     '<button id="print-plan" type="button" class="secondary">Imprimer le plan</button>';
+
+  selected.forEach((code, index) => {
+    byId('priority-' + index).addEventListener('change', event => {
+      manualPriorities = [...selected];
+      manualPriorities[index] = event.target.value;
+      renderPlan(event.target.id);
+    });
+  });
+  byId('restore-priorities')?.addEventListener('click', () => {
+    manualPriorities = null;
+    renderPlan('priority-0');
+  });
   byId('print-plan').addEventListener('click', () => window.print());
-  byId('plan-title').focus();
+  if (focusId) byId(focusId).focus({ preventScroll: true });
 }
 
 byId('start-form').addEventListener('submit', event => {
@@ -445,6 +516,7 @@ byId('open-plan').addEventListener('click', () => show('teacher', 'teacher-title
 byId('teacher-home').addEventListener('click', () => show('intro', 'intro-title'));
 function resetImport() {
   imported = null;
+  manualPriorities = null;
   codes.forEach(code => delete paper[code]);
   for (const id of ['import-review', 'plan']) byId(id).innerHTML = '';
   byId('teacher-form').hidden = true;
@@ -485,13 +557,11 @@ byId('import-json').addEventListener('click', () => {
     byId('paste-report').open = false;
   }
 });
-byId('teacher-form').addEventListener('change', event => { paper[event.target.dataset.code] = event.target.value; });
+byId('teacher-form').addEventListener('change', event => {
+  paper[event.target.dataset.code] = event.target.value;
+  if (byId('plan-title')) renderPlan();
+});
 byId('teacher-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (!imported) return;
-  if (!codes.some(code => paper[code])) {
-    byId('plan').textContent = 'Ajoutez une observation du cahier, des fiches de L6 ou de l’écrit pour croiser les traces.';
-    return;
-  }
-  renderPlan();
+  if (imported) renderPlan('plan-title');
 });
