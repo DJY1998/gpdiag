@@ -214,7 +214,7 @@ function diagnosticNote({ question, answer, status }) {
 function questionDetails(data) {
   if (data.version < 3) return '<p class="note">Ce bilan ancien contient les résultats par question, sans les choix détaillés.</p>';
   return '<details class="review"><summary>Voir les réponses item par item</summary>' +
-    (data.version < 6 ? '<p class="note">Ce bilan provient d’une version qui affichait une correction après chaque réponse.</p>' : '') +
+    ([4, 5].includes(data.version) ? '<p class="note">Ce bilan provient d’une version qui affichait une correction après chaque réponse.</p>' : '') +
     '<ol class="answers">' + questions.filter(question => Object.hasOwn(data.responses, question.id)).map(question => {
       const answer = data.responses[question.id];
       const entry = { question, answer, status: assess(question, answer) };
@@ -358,7 +358,7 @@ function planAssessment(code) {
     return { status: 'unobserved', reason: 'Aucune production exploitable. Prévoir une courte tâche pour observer cet objectif.' };
   }
   if (correct >= 2 && correct === items.length) {
-    return { status: 'acquired', reason: imported.version < 6 ? 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' : 'Les réponses en ligne concordent dans les situations proposées.' };
+    return { status: 'acquired', reason: [4, 5].includes(imported.version) ? 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' : 'Les réponses en ligne concordent dans les situations proposées.' };
   }
   return { status: 'confirm', reason: 'Les réponses en ligne donnent une indication à vérifier.' };
 }
