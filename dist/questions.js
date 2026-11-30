@@ -35,7 +35,7 @@ function cornerAngles(a, origin, b) {
   return delta >= 0 ? [first, first + delta] : [first + delta, first];
 }
 
-function circularFigure(vertices, triangles, { center = false, diameter, selection = false, markedArc, emphasize = true } = {}) {
+function circularFigure(vertices, triangles, { center = false, diameter, selection = false, markedArc, centerSector, emphasize = true } = {}) {
   const cx = 220, cy = 144, radius = 96;
   const point = name => position(cx, cy, radius, vertices[name]);
   const markedAngle = ([a, s, b], emphasis) => {
@@ -63,8 +63,11 @@ function circularFigure(vertices, triangles, { center = false, diameter, selecti
   }
   if (markedArc) {
     const [start, end] = markedArc;
-    picture += '<path class="associated-arc" d="' + arcPath(cx, cy, radius, start, end) + '"/>' +
-      '<path class="associated-arc center-arc" d="' + arcPath(cx, cy, 35, start, end) + '"/>';
+    picture += '<path class="associated-arc" d="' + arcPath(cx, cy, radius, start, end) + '"/>';
+  }
+  const sector = centerSector || markedArc;
+  if (sector) {
+    picture += '<path class="associated-arc center-arc" d="' + arcPath(cx, cy, 35, ...sector) + '"/>';
   }
   picture += triangles.slice(1).map(t => markedAngle(t, false)).join('') + markedAngle(triangles[0], emphasize);
   for (const [name, degrees] of Object.entries(vertices)) {
@@ -249,8 +252,9 @@ const previousQuestions = [
     { 0: 'Correspondants confondus avec alternes-internes.' }),
   arcQuestion('arc-2', arcFigure, 'BAE', 'BCE', ['BC', 'CD', 'DE'],
     'L’arc de B à E qui exclut A passe par C puis D. Il est formé des portions BC, CD et DE.'),
-  choice('double-2', 'O7-D', 'Repérer la condition du théorème', 'Quelle condition permet de relier la mesure de l’angle inscrit à celle de l’angle au centre par un facteur 2 ?',
-    circularFigure({ A: 25, B: 116, C: 210, S: 293 }, ['ASB', 'BSC'], { center: true }),
+  choice('double-2', 'O7-D', 'Vérifier le lien entre les angles',
+    'Avant de doubler la mesure de ' + angleName('ASB') + ' pour obtenir celle de ' + angleName('AOB') + ', que faut-il vérifier ?',
+    circularFigure({ A: 149, B: 32, S: 260 }, ['ASB'], { center: true, centerSector: [32, 149] }),
     ['Les deux angles interceptent le même arc.', 'Les deux angles ont un côté parallèle.', 'L’angle inscrit doit être aigu.', 'L’angle au centre doit être inférieur à 180°.'], 0,
     'Le doublement relie les deux angles associés au même arc, y compris si l’angle au centre est rentrant.',
     { 3: 'Le cas de l’angle au centre rentrant est écarté.' }),
