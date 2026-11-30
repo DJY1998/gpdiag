@@ -21,6 +21,7 @@ let report = null;
 let imported = null;
 let importRevision = 0;
 let manualPriorities = null;
+let editedComment = null;
 const planStatusLabels = {
   acquired: 'Acquis',
   practice: 'À retravailler',
@@ -366,7 +367,6 @@ function planAssessment(code) {
   const items = observations(imported, code);
   const correct = items.filter(item => item.status === 'correct').length;
   const wrong = items.filter(item => item.status === 'wrong').length;
-  const selfReportsDifficulty = ['help', 'uncertain'].includes(imported.self[code]);
 
   if (paper[code] === 'A') {
     return { status: 'practice', rank: 0, reason: 'Une production sur papier montre un point à reprendre.' };
@@ -384,18 +384,56 @@ function planAssessment(code) {
   if (!correct && !wrong) {
     return { status: 'unobserved', reason: 'Aucune production exploitable. Prévoir une courte tâche pour observer cet objectif.' };
   }
-  if (correct >= 2 && correct === items.length && !selfReportsDifficulty) {
+  if (correct >= 2 && correct === items.length) {
     return { status: 'acquired', reason: 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' };
   }
-  return { status: 'confirm', reason: selfReportsDifficulty && correct === items.length ?
-    'Les réponses sont correctes et l’élève signale une hésitation ou un besoin d’aide.' :
-    'Les réponses en ligne donnent une indication à vérifier.' };
+  return { status: 'confirm', reason: 'Les réponses en ligne donnent une indication à vérifier.' };
+}
+
+function expressesUncertainty(code) {
+  return ['help', 'uncertain'].includes(imported.self[code]);
+}
+
+function commentIdeas(assessment) {
+  const pairs = [
+    ['O3-D', 'O3', 'les angles formés par des sécantes'],
+    ['O5-D', 'O5', 'l’arc intercepté et son secteur au centre'],
+    ['O7-D', 'O7', 'le théorème de l’angle inscrit'],
+    ['O8-D1', 'O8', 'le cercle de Thalès (sens direct)'],
+    ['O8-D2', 'O8', 'le cercle de Thalès (réciproque)']
+  ];
+  const ideas = [];
+  for (const [knowledge, application, topic] of pairs) {
+    const online = observations(imported, knowledge);
+    const correct = online.filter(item => item.status === 'correct').length;
+    const wrong = online.filter(item => item.status === 'wrong').length;
+    if (wrong >= 2 && paper[application] === 'R') {
+      ideas.push('Pour ' + topic + ', l’application sur papier est réussie, mais plusieurs réponses en ligne sont à reprendre. Vérifier si la difficulté tient à la reconnaissance ou à la formulation de la propriété (' + knowledge + ').');
+    } else if (correct >= 2 && correct === online.length && paper[application] === 'A') {
+      ideas.push('Pour ' + topic + ', les réponses en ligne sont correctes et une difficulté apparaît sur papier. Examiner si le choix de la propriété ou son application est à retravailler (' + application + ').');
+    } else if (wrong >= 2 && paper[application] === 'A') {
+      ideas.push('Pour ' + topic + ', des difficultés apparaissent en ligne et sur papier. Reprendre la propriété sur une figure, puis vérifier son application (' + knowledge + ', ' + application + ').');
+    }
+  }
+  if (paper.O10 === 'A' && ['O3', 'O7', 'O8'].filter(code => paper[code] === 'R').length >= 2) {
+    ideas.push('Plusieurs applications sont réussies séparément. Dans le problème de synthèse (O10), vérifier où le choix ou l’enchaînement des propriétés pose problème.');
+  }
+  const hesitation = codes.find(code => assessment[code].status === 'acquired' && expressesUncertainty(code));
+  if (hesitation) {
+    ideas.push('Pour ' + hesitation + ', l’élève exprime une hésitation malgré sa réussite. Valoriser la réussite et proposer une tâche autonome pour consolider sa confiance.');
+  }
+  const overestimation = codes.find(code => assessment[code].status === 'practice' && imported.self[code] === 'alone');
+  if (overestimation) {
+    ideas.push('Pour ' + overestimation + ', l’élève se dit à l’aise. Reprendre avec lui un exemple de sa production pour lui permettre de situer la difficulté.');
+  }
+  return ideas.slice(0, 3).join('\n\n');
 }
 
 function renderPlan(focusId) {
   const assessment = Object.fromEntries(codes.map(code => [code, planAssessment(code)]));
   const suggested = codes.filter(code => assessment[code].status === 'practice')
-    .sort((a, b) => assessment[a].rank - assessment[b].rank).slice(0, 2);
+    .sort((a, b) => assessment[a].rank - assessment[b].rank ||
+      Number(expressesUncertainty(b)) - Number(expressesUncertainty(a))).slice(0, 2);
   const selected = manualPriorities ?? [suggested[0] || '', suggested[1] || ''];
   const selections = selected.map((code, index) =>
     '<div class="rubric-row"><label for="priority-' + index + '">Priorité ' + (index + 1) +
@@ -411,7 +449,7 @@ function renderPlan(focusId) {
   }).join('');
   const groups = Object.entries(planStatusLabels).map(([status, label]) => {
     const entries = codes.filter(code => assessment[code].status === status);
-    return '<section><h5>' + label + '</h5><p>' + (entries.join(', ') || 'Aucun') + '</p></section>';
+    return '<section class="status-' + status + '"><h5>' + label + '</h5><p>' + (entries.join(', ') || 'Aucun') + '</p></section>';
   }).join('');
   const toCheck = codes.some(code => ['unobserved', 'confirm'].includes(assessment[code].status));
   const hasAcquired = codes.some(code => assessment[code].status === 'acquired');
@@ -428,6 +466,8 @@ function renderPlan(focusId) {
     '</span></td><td>' + displaySummary(observations(imported, code)) + '</td><td>' +
     (paperLabels[paper[code]] || '—') + '</td><td>' + (selfLabels[imported.self[code]] || '—') + '</td></tr>').join('');
 
+  const suggestedComment = commentIdeas(assessment);
+  const comment = editedComment ?? suggestedComment;
   byId('plan').innerHTML = '<h3 id="plan-title" tabindex="-1">Proposition pour l’élève ' + imported.studentNumber + '</h3>' +
     '<section class="plan-controls"><h4>Priorités du plan</h4><p>' + (suggested.length ?
       'Suggestions du site · ' + suggested.join(', ') + '. Vous pouvez les modifier.' :
@@ -436,6 +476,11 @@ function renderPlan(focusId) {
       '<button id="restore-priorities" type="button" class="secondary">Reprendre les suggestions</button>' : '') +
     '</section>' + recommendations + nextStep +
     '<section class="plan-overview"><h4>État des objectifs</h4><div>' + groups + '</div></section>' +
+    '<section class="plan-comment"><label for="teacher-comment">Commentaire de l’enseignant et priorités de travail</label>' +
+    '<p class="note">Les commentaires suggérés sont des hypothèses à vérifier sur les productions. Adaptez le texte avant de le transmettre à l’élève.</p>' +
+    '<textarea id="teacher-comment" rows="6">' + escapeText(comment) + '</textarea>' +
+    '<div class="comment-print"><h4>Commentaire de l’enseignant et priorités de travail</h4><p id="printed-comment">' +
+    escapeText(comment) + '</p></div></section>' +
     '<details class="review"><summary>Voir les traces par objectif</summary><div class="table-wrap"><table><thead><tr>' +
     '<th scope="col">Objectif</th><th scope="col">État et repère</th><th scope="col">En ligne</th>' +
     '<th scope="col">Sur papier</th><th scope="col">Autoévaluation</th></tr></thead><tbody>' + traceRows + '</tbody></table></div></details>' +
@@ -451,6 +496,10 @@ function renderPlan(focusId) {
   byId('restore-priorities')?.addEventListener('click', () => {
     manualPriorities = null;
     renderPlan('priority-0');
+  });
+  byId('teacher-comment').addEventListener('input', event => {
+    editedComment = event.target.value;
+    byId('printed-comment').textContent = editedComment;
   });
   byId('print-plan').addEventListener('click', () => window.print());
   if (focusId) byId(focusId).focus({ preventScroll: true });
@@ -517,6 +566,7 @@ byId('teacher-home').addEventListener('click', () => show('intro', 'intro-title'
 function resetImport() {
   imported = null;
   manualPriorities = null;
+  editedComment = null;
   codes.forEach(code => delete paper[code]);
   for (const id of ['import-review', 'plan']) byId(id).innerHTML = '';
   byId('teacher-form').hidden = true;
