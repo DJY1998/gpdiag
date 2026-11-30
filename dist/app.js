@@ -155,7 +155,7 @@ function optionList(labels, selected, empty) {
 function renderSelf() {
   const missing = questions.length - submitted.size;
   byId('online-send-note').hidden = !isOfficialSite;
-  byId('submit-self').textContent = isOfficialSite ? 'Envoyer mes réponses' : 'Terminer le diagnostic';
+  byId('submit-self').textContent = 'Terminer le diagnostic';
   byId('self-status').textContent = missing ? missing + (missing === 1 ? ' question sans réponse.' : ' questions sans réponse.') : '';
   byId('self-fields').innerHTML = knowledgeCodes.map(code =>
     '<div class="rubric-row"><label for="self-' + code + '">' + goals[code][0] +
