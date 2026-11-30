@@ -44,7 +44,7 @@
     <section id="quiz" class="quiz" hidden>
       <aside class="quiz-nav">
         <div class="quiz-meta"><strong id="quiz-progress"></strong><span id="quiz-code"></span></div>
-        <progress id="question-progress" max="25" value="0" aria-label="Questions vérifiées"></progress>
+        <progress id="question-progress" max="25" value="0" aria-label="Réponses enregistrées"></progress>
         <nav id="questions" class="steps" aria-label="Questions du diagnostic"></nav>
       </aside>
       <form id="question" class="card question-card">
@@ -52,7 +52,7 @@
         <div class="actions quiz-actions">
           <button type="button" class="secondary" id="previous">Précédent</button>
           <button type="button" class="text-button" id="skip-question">Passer cette question</button>
-          <button type="submit" class="primary" id="next">Vérifier ma réponse</button>
+          <button type="submit" class="primary" id="next">Enregistrer et continuer</button>
           <button type="button" class="text-button" id="go-self">Passer à l’autoévaluation</button>
         </div>
       </form>
@@ -61,9 +61,9 @@
       <h2 id="self-title" tabindex="-1">Mon autoévaluation</h2>
       <p>Pour chaque connaissance, indique où tu en es.</p>
       <p id="self-status" class="note" role="status"></p>
-      <p id="online-send-note" class="note" hidden>À la validation, le site envoie ton bilan à ton enseignant sous ton numéro d’élève.</p>
+      <p id="online-send-note" class="note" hidden>À la fin, le site envoie tes réponses à ton enseignant sous ton numéro d’élève.</p>
       <form id="self-form"><div id="self-fields"></div>
-        <div class="actions"><button type="button" class="secondary" id="back-quiz">Revenir aux questions</button><button class="primary" type="submit" id="submit-self">Voir mon bilan</button></div>
+        <div class="actions"><button type="button" class="secondary" id="back-quiz">Revenir aux questions</button><button class="primary" type="submit" id="submit-self">Terminer le diagnostic</button></div>
       </form>
     </section>
     <section id="report" class="card narrow" hidden></section>

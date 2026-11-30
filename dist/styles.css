@@ -152,16 +152,6 @@ thead { background: #eff0fa; }
 .geometry .angle-target[aria-pressed="true"] { fill: #b7a9fc; fill-opacity: 1; stroke: var(--accent); stroke-width: 2; }
 .geometry .target-label { pointer-events: none; fill: #25176f; font-size: 13px; }
 .geometry [aria-disabled="true"] { cursor: default; }
-.geometry .angle-target[data-feedback="correct"] { fill: #c5edd9; fill-opacity: 1; stroke: #247854; stroke-width: 2; }
-.geometry .angle-target[data-feedback="wrong"] { fill: #f5d6db; fill-opacity: 1; stroke: #ab3e56; stroke-width: 2; }
-.geometry .arc-target[data-feedback="correct"] + .arc-highlight { stroke: #247854; }
-.geometry .arc-target[data-feedback="wrong"] + .arc-highlight { stroke: #ab3e56; }
-.option[data-feedback="correct"] { background: #e7f7ee; border-color: #247854; }
-.option[data-feedback="wrong"] { background: #fbebee; border-color: #ab3e56; }
-.answer-feedback { border: 1px solid var(--line); border-left-width: 4px; border-radius: 10px; padding: .85rem 1rem; margin-top: .9rem; background: #fafbff; }
-.answer-feedback[data-feedback="correct"] { border-left-color: #247854; }
-.answer-feedback[data-feedback="wrong"] { border-left-color: #ab3e56; }
-.answer-feedback p { margin: .35rem 0 0; }
 #selection-status { color: var(--muted); font-size: .92rem; }
 @media (max-width: 730px) {
   .steps { grid-template-columns: repeat(11, 1fr); }

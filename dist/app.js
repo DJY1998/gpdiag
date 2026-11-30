@@ -106,30 +106,7 @@ function toggleRegion(target) {
   updateQuizSelection();
 }
 
-function paintCheckedAnswer(question, answer) {
-  const selected = answer.split(',');
-  const correct = assess(question, answer) === 'correct';
-  const expected = (correct ? answer : question.answer).split(',');
-  for (const target of byId('exercise').querySelectorAll('[data-arc], [data-region]')) {
-    const value = targetValue(target);
-    target.setAttribute('tabindex', '-1');
-    target.setAttribute('aria-disabled', 'true');
-    target.dataset.feedback = expected.includes(value) ? 'correct' : selected.includes(value) ? 'wrong' : '';
-  }
-  for (const option of byId('exercise').querySelectorAll('input[name="answer"]')) {
-    option.disabled = true;
-    if (expected.includes(option.value)) option.closest('label').dataset.feedback = 'correct';
-    else if (option.checked) option.closest('label').dataset.feedback = 'wrong';
-  }
-  const note = diagnosticNote({ question, answer, status: correct ? 'correct' : 'wrong' });
-  const solution = correct ? '' : '<p><b>' + (question.type === 'pair' ? 'Une paire possible' : 'Réponse attendue') +
-    '</b> ' + escapeText(selectedAnswer({ question, answer: question.answer })) + '</p>';
-  byId('exercise').insertAdjacentHTML('beforeend', '<div id="answer-feedback" class="answer-feedback" tabindex="-1" data-feedback="' +
-    (correct ? 'correct' : 'wrong') + '"><strong>' + (correct ? 'Réponse correcte' : 'Réponse à reprendre') + '</strong>' +
-    (note ? '<p>' + escapeText(note) + '</p>' : '') + solution + '<p>' + question.explanation + '</p></div>');
-}
-
-function renderQuiz(index, focusFeedback = false) {
+function renderQuiz(index) {
   current = index;
   const question = questions[index];
   byId('quiz-progress').textContent = 'Question ' + (index + 1) + ' sur ' + questions.length;
@@ -137,7 +114,7 @@ function renderQuiz(index, focusFeedback = false) {
   byId('question-progress').max = questions.length;
   byId('question-progress').value = submitted.size;
   byId('questions').innerHTML = questions.map((item, i) =>
-    '<button type="button" data-index="' + i + '" aria-label="Question ' + (i + 1) + (submitted.has(item.id) ? ', vérifiée' : '') + '"' +
+    '<button type="button" data-index="' + i + '" aria-label="Question ' + (i + 1) + (submitted.has(item.id) ? ', réponse enregistrée' : '') + '"' +
     (i === index ? ' aria-current="step"' : '') + (submitted.has(item.id) ? ' class="answered"' : '') + '>' + (i + 1) + '</button>').join('');
   const interactive = Boolean(question.type);
   const locked = submitted.has(question.id);
@@ -153,13 +130,19 @@ function renderQuiz(index, focusFeedback = false) {
     '<div class="figure-panel">' + question.figure + '</div>' +
     (interactive ? (locked ? '' : '<div class="arc-actions"><span id="selection-status" role="status"></span><button type="button" class="text-button" id="clear-regions">Effacer la sélection</button></div>') : choices);
   updateQuizSelection();
-  if (locked) paintCheckedAnswer(question, answers[current]);
+  if (locked) {
+    for (const target of byId('exercise').querySelectorAll('[data-arc], [data-region]')) {
+      target.setAttribute('tabindex', '-1');
+      target.setAttribute('aria-disabled', 'true');
+    }
+    for (const input of byId('exercise').querySelectorAll('input[name="answer"]')) input.disabled = true;
+    byId('exercise').insertAdjacentHTML('beforeend', '<p class="note">Réponse enregistrée.</p>');
+  }
   byId('previous').disabled = index === 0;
   byId('skip-question').hidden = locked;
-  byId('next').textContent = !locked ? 'Vérifier ma réponse' :
+  byId('next').textContent = !locked ? 'Enregistrer et continuer' :
     index === questions.length - 1 ? 'Continuer vers l’autoévaluation' : 'Question suivante';
-  show('quiz', focusFeedback ? 'answer-feedback' : 'exercise-title');
-  if (focusFeedback) byId('answer-feedback').scrollIntoView({ block: 'nearest' });
+  show('quiz', 'exercise-title');
 
 }
 
@@ -171,7 +154,7 @@ function optionList(labels, selected, empty) {
 function renderSelf() {
   const missing = questions.length - submitted.size;
   byId('online-send-note').hidden = !isOfficialSite;
-  byId('submit-self').textContent = isOfficialSite ? 'Envoyer et voir mon bilan' : 'Voir mon bilan';
+  byId('submit-self').textContent = isOfficialSite ? 'Envoyer mes réponses' : 'Terminer le diagnostic';
   byId('self-status').textContent = missing ? missing + (missing === 1 ? ' question sans réponse.' : ' questions sans réponse.') : '';
   byId('self-fields').innerHTML = knowledgeCodes.map(code =>
     '<div class="rubric-row"><label for="self-' + code + '">' + goals[code][0] +
@@ -181,7 +164,7 @@ function renderSelf() {
 }
 
 function makeReport() {
-  return { version: 5, studentNumber, responses: Object.fromEntries(questions.map((question, index) =>
+  return { version: 6, studentNumber, responses: Object.fromEntries(questions.map((question, index) =>
     [question.id, submitted.has(question.id) ? answers[index] : ''])), checkOrder: [...checkOrder], self: { ...self } };
 }
 
@@ -228,19 +211,18 @@ function diagnosticNote({ question, answer, status }) {
   return 'La sélection contient au moins une portion qui ne fait pas partie de l’arc demandé.';
 }
 
-function questionDetails(data, teacher = false) {
+function questionDetails(data) {
   if (data.version < 3) return '<p class="note">Ce bilan ancien contient les résultats par question, sans les choix détaillés.</p>';
-  return '<details class="review"><summary>' + (teacher ? 'Voir les réponses item par item' : 'Voir mes réponses et les explications') +
-    '</summary><ol class="answers">' + questions.filter(question => Object.hasOwn(data.responses, question.id)).map(question => {
+  return '<details class="review"><summary>Voir les réponses item par item</summary>' +
+    (data.version < 6 ? '<p class="note">Ce bilan provient d’une version qui affichait une correction après chaque réponse.</p>' : '') +
+    '<ol class="answers">' + questions.filter(question => Object.hasOwn(data.responses, question.id)).map(question => {
       const answer = data.responses[question.id];
-      const seenEarlier = data.checkOrder && answer && data.checkOrder.slice(0, data.checkOrder.indexOf(question.id))
-        .some(id => questions.find(item => item.id === id)?.code === question.code);
       const entry = { question, answer, status: assess(question, answer) };
       const selected = selectedAnswer(entry);
       const diagnosis = diagnosticNote(entry);
       return '<li><strong>' + question.title + '</strong> · <span data-result="' + entry.status + '">' + resultLabels[entry.status] + '</span><p>' + question.prompt + '</p>' +
         (selected ? '<p><b>Réponse donnée</b> ' + escapeText(selected) + '</p>' : '') +
-        (diagnosis ? '<p>' + escapeText(diagnosis) + '</p>' : '') + (seenEarlier ? '<p class="note">Après un retour sur cet objectif.</p>' : '') + '<p>' + question.explanation + '</p></li>';
+        (diagnosis ? '<p>' + escapeText(diagnosis) + '</p>' : '') + '<p>' + question.explanation + '</p></li>';
     }).join('') + '</ol></details>';
 }
 
@@ -253,11 +235,6 @@ function downloadReport() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function rowsFor(data, list) {
-  return list.map(code => '<tr><th scope="row"><small>' + code + '</small>' + goals[code][0] + '</th><td>' +
-    displaySummary(observations(data, code)) + '</td><td>' + (selfLabels[data.self[code]] || '—') + '</td></tr>').join('');
-}
-
 function refreshTransmission() {
   const status = byId('send-status');
   const retry = byId('retry-report');
@@ -267,10 +244,10 @@ function refreshTransmission() {
   status.dataset.state = transmission;
   status.textContent = {
     idle: '',
-    pending: 'Transmission du bilan…',
-    sent: 'Bilan transmis à ton enseignant.',
-    failed: 'Le bilan n’a pas été transmis. Réessaie ou télécharge le fichier.',
-    unavailable: 'L’envoi en ligne est indisponible. Télécharge le bilan pour le remettre à ton enseignant.'
+    pending: 'Transmission des réponses…',
+    sent: 'Réponses transmises à ton enseignant.',
+    failed: 'Les réponses n’ont pas été transmises. Réessaie ou télécharge le fichier.',
+    unavailable: 'L’envoi en ligne est indisponible. Télécharge le fichier de réponses pour le remettre à ton enseignant.'
   }[transmission];
 }
 
@@ -307,21 +284,17 @@ async function sendReport() {
 function renderReport() {
   report = makeReport();
   transmission = 'idle';
-  byId('report').innerHTML = '<h2 id="report-title" tabindex="-1">Bilan de l’élève ' + studentNumber + '</h2>' +
-    '<p>Le plan de travail sera préparé après les exercices sur papier.</p>' +
-    (!isOfficialSite ? '<p>Télécharge le fichier à remettre à l’enseignant.</p>' : '') +
+  byId('report').innerHTML = '<h2 id="report-title" tabindex="-1">Diagnostic terminé</h2>' +
+    '<p>Ton enseignant préparera ton bilan après l’écrit formatif.</p>' +
+    (!isOfficialSite ? '<p>Télécharge le fichier de réponses et remets-le à ton enseignant.</p>' : '') +
     '<p id="send-status" role="status"></p>' +
-    '<div class="actions"><button id="download" class="primary" type="button">Télécharger mon bilan</button>' +
+    '<div class="actions"><button id="download" class="primary" type="button">Télécharger mes réponses</button>' +
     '<button id="retry-report" class="secondary" type="button" hidden>Réessayer l’envoi</button>' +
-    '<button id="print-report" class="secondary" type="button">Imprimer</button>' +
-    '<button id="new-student" class="text-button" type="button">Nouvel élève</button></div>' +
-    '<div class="table-wrap"><table><thead><tr><th scope="col">Connaissance</th><th scope="col">Réponses correctes</th><th scope="col">Mon avis</th></tr></thead><tbody>' +
-    rowsFor(report, knowledgeCodes) + '</tbody></table></div>' + questionDetails(report);
+    '<button id="new-student" class="text-button" type="button">Nouvel élève</button></div>';
   byId('download').addEventListener('click', downloadReport);
-  byId('print-report').addEventListener('click', () => window.print());
   byId('retry-report').addEventListener('click', sendReport);
   byId('new-student').addEventListener('click', () => {
-    if (transmission !== 'sent' && !window.confirm('As-tu téléchargé ton bilan ? Les réponses de cet élève seront effacées de l’écran.')) return;
+    if (transmission !== 'sent' && !window.confirm('As-tu téléchargé tes réponses ? Les réponses de cet élève seront effacées de l’écran.')) return;
     answers.fill('');
     submitted.clear();
     checkOrder.length = 0;
@@ -339,7 +312,7 @@ function renderReport() {
 function validImport(data) {
   if (!data || typeof data.studentNumber !== 'string' || normalizeCode(data.studentNumber) !== data.studentNumber ||
       !data.self || typeof data.self !== 'object') return false;
-  if ([3, 4, 5].includes(data.version)) {
+  if ([3, 4, 5, 6].includes(data.version)) {
     const applicable = data.version === 3 ? previousQuestions.slice(0, 15) : data.version === 4 ? previousQuestions : questions;
     if (!data.responses || typeof data.responses !== 'object' ||
         Object.keys(data.responses).length !== applicable.length ||
@@ -385,7 +358,7 @@ function planAssessment(code) {
     return { status: 'unobserved', reason: 'Aucune production exploitable. Prévoir une courte tâche pour observer cet objectif.' };
   }
   if (correct >= 2 && correct === items.length) {
-    return { status: 'acquired', reason: 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' };
+    return { status: 'acquired', reason: imported.version < 6 ? 'Les réponses en ligne concordent. Certaines ont pu suivre un retour du site.' : 'Les réponses en ligne concordent dans les situations proposées.' };
   }
   return { status: 'confirm', reason: 'Les réponses en ligne donnent une indication à vérifier.' };
 }
@@ -554,7 +527,7 @@ byId('question').addEventListener('submit', event => {
   if (!readyToCheck(question, answers[current])) return;
   submitted.add(question.id);
   checkOrder.push(question.id);
-  renderQuiz(current, true);
+  advanceQuiz();
 });
 byId('skip-question').addEventListener('click', advanceQuiz);
 byId('go-self').addEventListener('click', renderSelf);
@@ -578,7 +551,7 @@ function loadImportedReport(raw) {
     if (!validImport(data)) throw new Error('Bilan non reconnu');
     imported = data;
     byId('import-status').textContent = 'Bilan chargé · Élève ' + data.studentNumber;
-    byId('import-review').innerHTML = questionDetails(imported, true);
+    byId('import-review').innerHTML = questionDetails(imported);
     renderPaper();
     return true;
   } catch {
