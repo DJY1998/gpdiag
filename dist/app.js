@@ -310,8 +310,19 @@ function renderReport() {
   sendReport();
 }
 
+function validTeacherState(teacher) {
+  if (teacher === undefined) return true;
+  if (!teacher || typeof teacher !== 'object' || Array.isArray(teacher)) return false;
+  if (!teacher.paper || typeof teacher.paper !== 'object' || Array.isArray(teacher.paper) ||
+      !Object.entries(teacher.paper).every(([code, value]) => codes.includes(code) && ['', 'R', 'A', '?'].includes(value))) return false;
+  if (typeof teacher.comment !== 'string' || teacher.comment.length > 1600) return false;
+  return teacher.priorities === undefined || (Array.isArray(teacher.priorities) && teacher.priorities.length === 2 &&
+    teacher.priorities.every(code => code === '' || codes.includes(code)) &&
+    (!teacher.priorities[0] || teacher.priorities[0] !== teacher.priorities[1]));
+}
+
 function validImport(data) {
-  if (!data || typeof data.studentNumber !== 'string' || normalizeCode(data.studentNumber) !== data.studentNumber ||
+  if (!data || !validTeacherState(data.teacher) || typeof data.studentNumber !== 'string' || normalizeCode(data.studentNumber) !== data.studentNumber ||
       !data.self || typeof data.self !== 'object') return false;
   if ([3, 4, 5, 6].includes(data.version)) {
     const applicable = data.version === 3 ? previousQuestions.slice(0, 15) : data.version === 4 ? previousQuestions : questions;
@@ -462,7 +473,9 @@ function renderPlan(focusId) {
     '<details class="review"><summary>Voir les traces par objectif</summary><div class="table-wrap"><table><thead><tr>' +
     '<th scope="col">Objectif</th><th scope="col">État et repère</th><th scope="col">En ligne</th>' +
     '<th scope="col">Sur papier</th><th scope="col">Autoévaluation</th></tr></thead><tbody>' + traceRows + '</tbody></table></div></details>' +
-    '<button id="print-plan" type="button" class="secondary">Imprimer le plan</button>';
+     '<div class="actions"><button id="download-sheet" type="button" class="primary">Télécharger la fiche élève (PDF)</button>' +
+    '<button id="print-plan" type="button" class="secondary">Imprimer le bilan détaillé</button></div>' +
+    '<p id="pdf-status" class="note" role="status" aria-live="polite"></p>';
 
   selected.forEach((code, index) => {
     byId('priority-' + index).addEventListener('change', event => {
@@ -478,6 +491,23 @@ function renderPlan(focusId) {
   byId('teacher-comment').addEventListener('input', event => {
     editedComment = event.target.value;
     byId('printed-comment').textContent = editedComment;
+  });
+  byId('download-sheet').addEventListener('click', async () => {
+    const button = byId('download-sheet');
+    button.disabled = true;
+    byId('pdf-status').textContent = 'Préparation de la fiche recto verso…';
+    try {
+      const statuses = Object.fromEntries(codes.map(code => [code, planAssessment(code).status]));
+      const bytes = await StudentSheet.create({studentNumber: imported.studentNumber, assessments: statuses,
+        comment: byId('teacher-comment').value, demo: imported.demo === true});
+      const url = URL.createObjectURL(new Blob([bytes], {type: 'application/pdf'}));
+      const link = document.createElement('a'); link.href = url;
+      link.download = 'fiche-individuelle-' + imported.studentNumber + '.pdf';
+      document.body.appendChild(link); link.click(); link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      byId('pdf-status').textContent = 'Fiche téléchargée : diagnostic et commentaire au recto, ressources au verso. Les cases « J’ai retravaillé » restent à l’élève.';
+    } catch (error) { byId('pdf-status').textContent = error.message || 'Le PDF n’a pas pu être préparé. Réessayez.'; }
+    finally { button.disabled = false; }
   });
   byId('print-plan').addEventListener('click', () => window.print());
   if (focusId) byId(focusId).focus({ preventScroll: true });
@@ -554,10 +584,17 @@ function loadImportedReport(raw) {
   try {
     const data = raw && raw.length < 16000 ? JSON.parse(raw) : null;
     if (!validImport(data)) throw new Error('Bilan non reconnu');
+    resetImport();
     imported = data;
-    byId('import-status').textContent = 'Bilan chargé · Élève ' + data.studentNumber;
+    if (data.teacher) {
+      Object.assign(paper, data.teacher.paper);
+      editedComment = data.teacher.comment;
+      manualPriorities = data.teacher.priorities ? [...data.teacher.priorities] : null;
+    }
+    byId('import-status').textContent = (data.demo === true ? 'Exemple fictif chargé · Élève ' : 'Bilan chargé · Élève ') + data.studentNumber;
     byId('import-review').innerHTML = questionDetails(imported);
     renderPaper();
+    if (data.teacher) renderPlan();
     return true;
   } catch {
     byId('import-status').textContent = 'Choisissez le fichier de l’élève ou collez le champ bilan de Netlify.';

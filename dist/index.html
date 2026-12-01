@@ -6,6 +6,9 @@
   <meta name="description" content="Diagnostic des connaissances de base en géométrie, 11H A.">
   <title>Diagnostic de géométrie · 11H A</title>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="vendor/pdf-lib.min.js"></script>
+  <script defer src="vendor/fontkit.umd.min.js"></script>
+  <script defer src="pdf-export.js"></script>
   <script defer src="questions.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -81,6 +84,7 @@
         <textarea id="report-json" rows="4" maxlength="16000" spellcheck="false"></textarea>
         <button id="import-json" class="secondary" type="button">Charger le bilan collé</button>
       </details>
+      <p class="note">Pour une démonstration sans passation : <a href="demo/bilan-fictif-97.json" download>Télécharger le bilan fictif 97</a>, puis l’importer ci-dessus. Les appréciations et le commentaire sont déjà renseignés. <a href="demo/fiche-fictive-97.pdf" download>Voir sa fiche PDF remplie</a>.</p>
       <div id="import-review"></div>
       <form id="teacher-form" hidden><div id="paper-fields"></div>
         <div class="actions"><button class="primary" type="submit">Proposer un plan</button></div>
