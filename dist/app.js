@@ -314,10 +314,10 @@ function validTeacherState(teacher) {
   if (teacher === undefined) return true;
   if (!teacher || typeof teacher !== 'object' || Array.isArray(teacher)) return false;
   if (!teacher.paper || typeof teacher.paper !== 'object' || Array.isArray(teacher.paper) ||
-      !Object.entries(teacher.paper).every(([code, value]) => codes.includes(code) && ['', 'R', 'A', '?'].includes(value))) return false;
+      !Object.entries(teacher.paper).every(([code, value]) => (codes.includes(code) || ['O6', 'O12'].includes(code)) && ['', 'R', 'A', '?'].includes(value))) return false;
   if (typeof teacher.comment !== 'string' || teacher.comment.length > 1600) return false;
   return teacher.priorities === undefined || (Array.isArray(teacher.priorities) && teacher.priorities.length === 2 &&
-    teacher.priorities.every(code => code === '' || codes.includes(code)) &&
+    teacher.priorities.every(code => code === '' || codes.includes(code) || ['O6', 'O12'].includes(code)) &&
     (!teacher.priorities[0] || teacher.priorities[0] !== teacher.priorities[1]));
 }
 
@@ -444,7 +444,7 @@ function renderPlan(focusId) {
   const hasAcquired = codes.some(code => assessment[code].status === 'acquired');
   const nextSteps = [];
   if (!suggested.length && !recommendations && hasAcquired) {
-    nextSteps.push('Vous pouvez proposer un problème de transfert sur les acquis repérés.');
+    nextSteps.push('Pour les acquis consolidés, proposez un problème supplémentaire ou une recherche de preuve, sans évaluer la preuve.');
   }
   if (toCheck) {
     nextSteps.push('Prévoyez une tâche courte pour les objectifs à confirmer ou sans observation.');
@@ -461,7 +461,7 @@ function renderPlan(focusId) {
     '<section class="plan-controls"><h4>Priorités du plan</h4><p>' + (suggested.length ?
       'Suggestions du site · ' + suggested.join(', ') + '. Vous pouvez les modifier.' :
       'Aucune priorité de remédiation proposée à partir des traces disponibles. Vous pouvez choisir un objectif.') +
-    '</p>' + selections + (manualPriorities ?
+    '</p><p class="note">Pour un élève en difficulté, retenez une ou deux priorités accessibles qui débloquent la suite, plutôt que de tout reprendre à la fois.</p>' + selections + (manualPriorities ?
       '<button id="restore-priorities" type="button" class="secondary">Reprendre les suggestions</button>' : '') +
     '</section>' + recommendations + nextStep +
     '<section class="plan-overview"><h4>État des objectifs</h4><div>' + groups + '</div></section>' +
@@ -587,9 +587,9 @@ function loadImportedReport(raw) {
     resetImport();
     imported = data;
     if (data.teacher) {
-      Object.assign(paper, data.teacher.paper);
+      Object.assign(paper, Object.fromEntries(Object.entries(data.teacher.paper).filter(([code]) => codes.includes(code))));
       editedComment = data.teacher.comment;
-      manualPriorities = data.teacher.priorities ? [...data.teacher.priorities] : null;
+      manualPriorities = data.teacher.priorities ? data.teacher.priorities.map(code => codes.includes(code) ? code : '') : null;
     }
     byId('import-status').textContent = (data.demo === true ? 'Exemple fictif chargé · Élève ' : 'Bilan chargé · Élève ') + data.studentNumber;
     byId('import-review').innerHTML = questionDetails(imported);

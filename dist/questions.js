@@ -212,7 +212,6 @@ const goals = {
   O4: ['Justifier une propriété géométrique', 'Écris les données, la propriété et la conclusion. Vérifie le sens de la déduction.', 'ES14 ou ES15 (LE p. 194) ; ES16 pour justifier un parallélisme (FE p. 124).'],
   'O5-D': ['Identifier l’arc intercepté', 'Marque les extrémités des cordes et choisis l’arc qui ne contient pas le sommet.', 'ES18c (LE p. 195) : colorie l’arc, puis compare deux sommets.'],
   O5: ['Tracer les deux angles et leur arc commun', 'Marque le sommet de l’angle inscrit, puis colorie l’arc AB qui ne le contient pas.', 'Complète une figure d’ES18c (LE p. 195) avec les rayons et le secteur au centre.'],
-  O6: ['Démontrer le cas de base du théorème de l’angle inscrit', 'Dans le triangle formé par deux rayons, lie l’égalité des angles à la base, leur somme et l’angle plat.', 'ES20a (LE p. 196) ou la figure tournée du cahier de L9.'],
   'O7-D': ['Énoncer le théorème de l’angle inscrit', 'Précise la condition du même arc et indique quelle mesure est le double de l’autre.', 'Énonce la relation sur la figure d’ES19 (LE p. 196), puis change la position du sommet.'],
   O7: ['Calculer la mesure d’un angle inscrit ou au centre', 'Colorie le même arc avant de choisir entre le double, la moitié ou des angles isométriques.', 'ES21a (LE p. 196) ou ES25 (FE p. 125). Reprends un calcul de L8 dans chaque sens, dont le cas rentrant.'],
   'O8-D1': ['Énoncer la propriété du cercle de Thalès', 'Pars du diamètre et du sommet sur le cercle. Formule la conclusion sur l’angle inscrit.', 'Énoncé au cahier sur une figure tournée.'],
@@ -222,7 +221,6 @@ const goals = {
   O10: ['Enchaîner plusieurs déductions dans un problème', 'Choisis d’abord une sous-figure, ajoute le tracé utile et écris deux déductions liées.', 'Exercices de synthèse supplémentaires.'],
   O11a: ['Formuler une conjecture à partir d’observations', 'Écris ce qui semble vrai dans les figures et précise à quelles conditions.', 'Fiche de L6, Explorer le cercle et le diamètre.'],
   O11b: ['Mettre une conjecture à l’épreuve', 'Note la variation, ta prévision, la mesure et ce que tu peux en conclure.', 'Fiche d’essais de L6.'],
-  O12: ['Démontrer la propriété du cercle de Thalès', 'Utilise le rayon ajouté pour repérer deux triangles isocèles, puis relie leurs angles à la somme des angles du triangle.', 'Fiche de preuve de L7.']
 };
 
 const previousQuestions = [
